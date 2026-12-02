@@ -177,14 +177,14 @@ export function MiniPlayer() {
                   className="w-full h-full"
                   iframeClassName="w-full h-full pointer-events-none" 
                 />
-              ) : (
+              ) : miniPlayerUrl ? (
                 <iframe 
                   src={miniPlayerUrl}
                   className="w-full h-full border-none"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowFullScreen
                 />
-              )}
+              ) : null}
 
               {/* Custom Controls Overlay */}
               <div className="absolute inset-0 flex flex-col justify-end p-4 opacity-0 group-hover:opacity-100 transition-opacity bg-gradient-to-t from-black/80 via-transparent to-transparent pointer-events-none">

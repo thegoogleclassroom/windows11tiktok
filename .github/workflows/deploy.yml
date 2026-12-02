@@ -98,7 +98,7 @@ jobs:
 
             const safeExec = (cmd) => {
               try {
-                return execSync(cmd, { encoding: "utf8" }).trim();
+                return execSync(cmd, { encoding: "utf8", maxBuffer: 25 * 1024 * 1024 }).trim();
               } catch {
                 return "";
               }
@@ -107,32 +107,85 @@ jobs:
             const sha = process.env.COMMIT_SHA || safeExec("git rev-parse HEAD");
             const before = process.env.BEFORE_SHA || "";
             const isZeroBefore = !before || /^0+$/.test(before);
+            const hasBeforeCommit = !isZeroBefore && safeExec(`git cat-file -t "${before}^{commit}"`) === "commit";
             const hasParent = Boolean(safeExec("git rev-parse --verify HEAD~1"));
-            const range = !isZeroBefore ? `${before}..${sha}` : (hasParent ? "HEAD~1..HEAD" : "");
+            const range = hasBeforeCommit ? `${before}..${sha}` : (hasParent ? "HEAD~1..HEAD" : "");
 
             const commitsRaw = range
-              ? safeExec(`git log ${range} --no-merges --pretty=format:"• %s — %an (%h)" -n 12`)
-              : safeExec(`git log -1 --pretty=format:"• %s — %an (%h)"`);
+              ? safeExec(`git log ${range} --pretty=format:"* %s — %an (%h, %ad)%n%b" --date=short`)
+              : safeExec(`git log -1 --pretty=format:"* %s — %an (%h, %ad)%n%b" --date=short`);
+            const commitCountRaw = range
+              ? safeExec(`git rev-list --count ${range}`)
+              : "1";
+            const commitCount = Number(commitCountRaw) || (commitsRaw ? commitsRaw.split("\n").filter((l) => l.startsWith("* ")).length : 1);
+
             const customTestMsg = (process.env.TEST_MESSAGE || "").trim();
             const commitsText = customTestMsg
-              ? `• [TEST] ${customTestMsg}\n${commitsRaw || ""}`.trim()
-              : (commitsRaw || "• Manual workflow deployment");
+              ? `* [TEST] ${customTestMsg}\n${commitsRaw || ""}`.trim()
+              : (commitsRaw || "* Manual workflow deployment");
 
-            const diffRaw = range
+            const diffStatusRaw = range
               ? safeExec(`git diff --name-status ${range}`)
               : safeExec("git show --name-status --pretty=\"\" HEAD");
-            const diffLines = diffRaw ? diffRaw.split("\n").filter(Boolean) : [];
-            const maxFiles = 15;
-            const visibleFiles = diffLines.slice(0, maxFiles).map((line) => {
+            const numstatRaw = range
+              ? safeExec(`git diff --numstat ${range}`)
+              : safeExec("git show --numstat --pretty=\"\" HEAD");
+
+            const statsByPath = new Map();
+            let totalAdded = 0;
+            let totalDeleted = 0;
+            for (const line of (numstatRaw ? numstatRaw.split("\n") : [])) {
+              if (!line.trim()) continue;
+              const parts = line.split("\t");
+              if (parts.length < 3) continue;
+              const added = parts[0] === "-" ? null : Number(parts[0]) || 0;
+              const deleted = parts[1] === "-" ? null : Number(parts[1]) || 0;
+              const filePath = parts.slice(2).join(" -> ");
+              if (added !== null) totalAdded += added;
+              if (deleted !== null) totalDeleted += deleted;
+              statsByPath.set(filePath, added === null ? "binary" : `+${added} / -${deleted}`);
+            }
+
+            const diffLines = diffStatusRaw ? diffStatusRaw.split("\n").filter(Boolean) : [];
+            const allFiles = diffLines.map((line) => {
               const [status, ...rest] = line.split("\t");
               const filePath = rest.join(" -> ");
-              const tag = status.startsWith("A") ? "[Added]" : status.startsWith("D") ? "[Removed]" : "[Updated]";
-              return `${tag} ${filePath}`;
+              const tag = status.startsWith("A")
+                ? "[Added]"
+                : status.startsWith("D")
+                  ? "[Deleted]"
+                  : status.startsWith("R")
+                    ? "[Renamed]"
+                    : "[Modified]";
+              const stat = statsByPath.get(filePath) || statsByPath.get(rest[rest.length - 1] || "") || "";
+              return stat ? `${tag} ${filePath} (${stat})` : `${tag} ${filePath}`;
             });
-            if (diffLines.length > maxFiles) {
-              visibleFiles.push(`...and ${diffLines.length - maxFiles} more file(s)`);
+            const filesText = allFiles.length ? allFiles.join("\n") : "No repository file diffs (rebuilt/scheduled deploy)";
+
+            // Collect detailed per-file patch diffs (summarizing lockfiles/minified bundles so real code changes stay crystal clear)
+            const changedPaths = diffLines.map((line) => {
+              const parts = line.split("\t");
+              return parts[parts.length - 1];
+            }).filter(Boolean);
+
+            const skipFullPatchRe = /^(package-lock\.json|bun\.lock|yarn\.lock|pnpm-lock\.yaml|dist\/)/i;
+            const patchSections = [];
+            for (const filePath of changedPaths) {
+              if (skipFullPatchRe.test(filePath)) {
+                const stat = statsByPath.get(filePath) || "updated";
+                patchSections.push(`=== ${filePath} (${stat}, summary only) ===`);
+                continue;
+              }
+              const patchCmd = range
+                ? `git diff --unified=2 ${range} -- "${filePath.replace(/"/g, "\\\"")}"`
+                : `git show --unified=2 --pretty="" HEAD -- "${filePath.replace(/"/g, "\\\"")}"`;
+              const patch = safeExec(patchCmd);
+              if (patch) {
+                const trimmedLines = patch.split("\n").filter((l) => !l.startsWith("index ") && !l.startsWith("--- ") && !l.startsWith("+++ "));
+                patchSections.push(trimmedLines.join("\n"));
+              }
             }
-            const filesText = visibleFiles.length ? visibleFiles.join("\n") : "No repository file diffs (rebuilt/scheduled deploy)";
+            const fullDiffText = patchSections.join("\n\n");
 
             const pageUrl = process.env.PAGE_URL || "https://thegoogleclassroom.github.io/windows11tiktok/";
             const repoName = process.env.REPO_NAME || "CentralTok";
@@ -142,6 +195,7 @@ jobs:
             const serverUrl = process.env.SERVER_URL || "https://github.com";
             const commitUrl = `${serverUrl}/${repoName}/commit/${sha}`;
             const runUrl = `${serverUrl}/${repoName}/actions/runs/${process.env.RUN_ID || ""}`;
+            const threadKey = `centraltok-deploy-${process.env.RUN_ID || shortSha || Date.now()}`;
 
             const escapeHtml = (s) =>
               String(s)
@@ -149,21 +203,70 @@ jobs:
                 .replace(/</g, "&lt;")
                 .replace(/>/g, "&gt;");
 
-            const payload = {
-              text: `🚀 *CentralTok GitHub Pages Updated* (${shortSha}) by ${actor}\nLive: ${pageUrl}`,
+            const chunkByLines = (header, body, maxLen = 3400, wrapCode = false) => {
+              const cleanBody = String(body || "").trim();
+              if (!cleanBody) return [];
+              const lines = cleanBody.split("\n");
+              const chunks = [];
+              let current = [];
+              let currentLen = 0;
+              const limit = wrapCode ? maxLen - 120 : maxLen - 80;
+              for (const rawLine of lines) {
+                const line = rawLine.length > limit - 20 ? rawLine.slice(0, limit - 23) + "..." : rawLine;
+                if (current.length > 0 && currentLen + line.length + 1 > limit) {
+                  chunks.push(current.join("\n"));
+                  current = [line];
+                  currentLen = line.length;
+                } else {
+                  current.push(line);
+                  currentLen += line.length + 1;
+                }
+              }
+              if (current.length > 0) {
+                chunks.push(current.join("\n"));
+              }
+              return chunks.map((chunk, idx) => {
+                const partTag = chunks.length > 1 ? ` (Part ${idx + 1}/${chunks.length})` : "";
+                return wrapCode
+                  ? `${header}${partTag}\n\`\`\`diff\n${chunk}\n\`\`\``
+                  : `${header}${partTag}\n${chunk}`;
+              });
+            };
+
+            const hookEndpoint = new URL(webhookUrl);
+            hookEndpoint.searchParams.set("messageReplyOption", "REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD");
+
+            const postWebhookMessage = async (bodyObj) => {
+              const res = await fetch(hookEndpoint.toString(), {
+                method: "POST",
+                headers: { "Content-Type": "application/json; charset=UTF-8" },
+                body: JSON.stringify({ ...bodyObj, thread: { threadKey } })
+              });
+              if (!res.ok) {
+                const body = await res.text();
+                console.error("Google Chat webhook failed:", res.status, body);
+                process.exit(1);
+              }
+            };
+
+            const cardPreviewFiles = allFiles.slice(0, 15).join("\n") + (allFiles.length > 15 ? `\n...and ${allFiles.length - 15} more (full list below)` : "");
+            const cardPreviewCommits = commitsText.slice(0, 1200) + (commitsText.length > 1200 ? "\n...(full commit log below)" : "");
+
+            const summaryPayload = {
+              text: `🚀 *CentralTok Update Log* (${shortSha}) by ${actor} — ${commitCount} commit(s), ${diffLines.length} file(s) (+${totalAdded} / -${totalDeleted})\nLive: ${pageUrl}`,
               cardsV2: [
                 {
                   cardId: `gh-pages-${shortSha || Date.now()}`,
                   card: {
                     header: {
-                      title: "CentralTok Site Updated",
+                      title: "CentralTok Site Updated — Full Change Log",
                       subtitle: `CentralTok Developers. • ${branch} (${shortSha})`,
                       imageUrl: "https://github.githubassets.com/favicons/favicon.png",
                       imageType: "CIRCLE"
                     },
                     sections: [
                       {
-                        header: "Deployment Info",
+                        header: "Deployment Summary",
                         widgets: [
                           {
                             decoratedText: {
@@ -173,28 +276,28 @@ jobs:
                           },
                           {
                             decoratedText: {
-                              topLabel: "Changed Files Count",
-                              text: `${diffLines.length} file(s) changed`
+                              topLabel: "Scope & Line Stats",
+                              text: `${commitCount} commit(s) • ${diffLines.length} file(s) changed (+${totalAdded} / -${totalDeleted})`
                             }
                           }
                         ]
                       },
                       {
-                        header: "Commit Changes",
+                        header: "Commits",
                         widgets: [
                           {
                             textParagraph: {
-                              text: escapeHtml(commitsText).replace(/\n/g, "<br>")
+                              text: escapeHtml(cardPreviewCommits).replace(/\n/g, "<br>")
                             }
                           }
                         ]
                       },
                       {
-                        header: "Files Changed",
+                        header: "Changed Files",
                         widgets: [
                           {
                             textParagraph: {
-                              text: `<code>${escapeHtml(filesText).replace(/\n/g, "<br>")}</code>`
+                              text: `<code>${escapeHtml(cardPreviewFiles || "None").replace(/\n/g, "<br>")}</code>`
                             }
                           }
                         ]
@@ -228,16 +331,18 @@ jobs:
             };
 
             (async () => {
-              const res = await fetch(webhookUrl, {
-                method: "POST",
-                headers: { "Content-Type": "application/json; charset=UTF-8" },
-                body: JSON.stringify(payload)
-              });
-              if (!res.ok) {
-                const body = await res.text();
-                console.error("Google Chat webhook failed:", res.status, body);
-                process.exit(1);
+              await postWebhookMessage(summaryPayload);
+
+              const followUpMessages = [
+                ...chunkByLines("📝 *Every Commit in This Update:*", commitsText, 3400, false),
+                ...chunkByLines(`📁 *Every Changed File (${allFiles.length}):*`, filesText, 3400, false),
+                ...chunkByLines("🔍 *Detailed Code & Content Changes (Every Diff):*", fullDiffText, 3400, true)
+              ];
+
+              for (const msgText of followUpMessages) {
+                await postWebhookMessage({ text: msgText });
               }
-              console.log("Notified CentralTok Developers. Google Space successfully!");
+
+              console.log(`Notified CentralTok Developers. Google Space with full changelog (${1 + followUpMessages.length} message(s))!`);
             })();
           '

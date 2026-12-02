@@ -1199,7 +1199,13 @@ export function Chat() {
                       ? 'ring-2 ring-emerald-400 shadow-[0_0_15px_rgba(52,211,153,0.75)] scale-105'
                       : 'ring-1 ring-white/20'
                   }`}>
-                    <img src={u?.avatarUrl || ''} alt={u?.username || ''} className="w-full h-full rounded-full object-cover bg-zinc-800" />
+                    {u?.avatarUrl ? (
+                      <img src={u.avatarUrl} alt={u?.username || ''} className="w-full h-full rounded-full object-cover bg-zinc-800" />
+                    ) : (
+                      <div className="w-full h-full rounded-full bg-zinc-800 flex items-center justify-center text-xs font-bold text-zinc-300">
+                        {(u?.username || 'M').charAt(0).toUpperCase()}
+                      </div>
+                    )}
                     {isPeerMuted && (
                       <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-red-600 border border-zinc-900 flex items-center justify-center">
                         <MicOff size={9} className="text-white" />
@@ -1243,13 +1249,20 @@ export function Chat() {
               <div className="flex -space-x-2 shrink-0">
                 {(group.voiceChannel.participants || []).slice(0, 4).map(pid => {
                   const u = allUsers.find(x => x.id === pid);
-                  return (
+                  return u?.avatarUrl ? (
                     <img
                       key={pid}
-                      src={u?.avatarUrl || ''}
+                      src={u.avatarUrl}
                       alt=""
                       className="w-8 h-8 rounded-full object-cover border-2 border-emerald-500 bg-zinc-900"
                     />
+                  ) : (
+                    <div
+                      key={pid}
+                      className="w-8 h-8 rounded-full border-2 border-emerald-500 bg-zinc-900 flex items-center justify-center text-[10px] font-bold text-white"
+                    >
+                      {(u?.username || 'M').charAt(0).toUpperCase()}
+                    </div>
                   );
                 })}
               </div>
@@ -1341,7 +1354,7 @@ export function Chat() {
                 )}
                 <div className={`flex items-end gap-2 max-w-[85%] ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
                   {!isMe && (
-                    <img src={sender?.avatarUrl} alt="" className="w-8 h-8 rounded-full mb-1 object-cover shrink-0" />
+                    <img src={sender?.avatarUrl || undefined} alt="" className="w-8 h-8 rounded-full mb-1 bg-zinc-200 dark:bg-zinc-800 object-cover shrink-0" />
                   )}
                   <div className="relative group flex flex-col">
                     <div className={`relative rounded-2xl px-4 py-3 ${isMe ? 'bg-pink-600 text-white rounded-br-sm' : 'bg-zinc-100 dark:bg-zinc-800 rounded-bl-sm shadow-sm'}`}>
@@ -1656,7 +1669,7 @@ export function Chat() {
               <button onClick={() => setShowGroupInfo(false)} className="p-2 text-zinc-500"><X size={24} /></button>
             </div>
             <div className="flex flex-col items-center mb-6">
-              <img src={group.avatarUrl} alt="" className="w-24 h-24 rounded-full mb-3 object-cover shadow-xl ring-4 ring-white dark:ring-zinc-900" />
+              <img src={group.avatarUrl || undefined} alt="" className="w-24 h-24 rounded-full mb-3 bg-zinc-200 dark:bg-zinc-800 object-cover shadow-xl ring-4 ring-white dark:ring-zinc-900" />
               <h3 className="text-xl font-bold">{group.name}</h3>
               <p className="text-sm text-zinc-500">Group · {(group.members || []).length} members</p>
             </div>
@@ -1685,7 +1698,7 @@ export function Chat() {
                 return (
                   <div key={mid} className="flex items-center justify-between p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors group/member">
                     <div className="flex items-center gap-3">
-                      <img src={u.avatarUrl} alt="" className="w-10 h-10 rounded-full object-cover" />
+                      <img src={u.avatarUrl || undefined} alt="" className="w-10 h-10 rounded-full bg-zinc-200 dark:bg-zinc-800 object-cover" />
                       <div>
                         <div className="flex items-center gap-1.5">
                           <p className="font-bold text-sm">{u.username}</p>
@@ -1761,7 +1774,7 @@ export function Chat() {
                     }}
                     className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                   >
-                    <img src={u.avatarUrl} alt="" className="w-10 h-10 rounded-full object-cover" />
+                    <img src={u.avatarUrl || undefined} alt="" className="w-10 h-10 rounded-full bg-zinc-200 dark:bg-zinc-800 object-cover" />
                     <div className="text-left">
                       <p className="font-bold text-sm">{u.username}</p>
                       <p className="text-xs text-zinc-500">@{u.handle}</p>

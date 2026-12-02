@@ -5,6 +5,7 @@ import {
   getSneakPeeks, saveSneakPeeks, saveSneakPeek, deleteSneakPeekFromDB, subscribeToSneakPeeks, getUsers,
   isFirebasePartDisabledNow, FIREBASE_OUTAGE_MESSAGE
 } from '../lib/db';
+import { sendUpdateLogToGoogleChatHook } from '../lib/utils';
 import { SneakPeek, SneakPeekComment, User } from '../types';
 import { 
   Sparkles, Megaphone, ChevronLeft, Plus, Flame, Rocket, Eye, Lightbulb, 
@@ -355,6 +356,20 @@ export function SneakPeeks() {
     setSneakPeeks(updated);
     await saveSneakPeek(newPeek);
 
+    void sendUpdateLogToGoogleChatHook({
+      title: `Sneak Peek Added: ${newPeek.title}`,
+      category: 'Sneak Peeks Update',
+      action: 'create_sneak_peek',
+      targetId: newPeek.id,
+      updatedBy: `${currentUser.username} (@${currentUser.handle})`,
+      summary: newPeek.content,
+      changes: [
+        `[Added] ${newPeek.title}`,
+        `Status: ${newPeek.status} (${newPeek.progressPercentage}%)`,
+        `Target Version: ${newPeek.targetVersion}`,
+      ],
+    });
+
     // Reset Form
     setPeekTitle('');
     setPeekContent('');
@@ -413,6 +428,21 @@ export function SneakPeeks() {
     setSneakPeeks(updatedPeeks);
     if (updatedTarget) {
       await saveSneakPeek(updatedTarget);
+      const editChanges: string[] = [];
+      if (editingPeek.title !== updatedTarget.title) editChanges.push(`Title: "${editingPeek.title}" → "${updatedTarget.title}"`);
+      if (editingPeek.status !== updatedTarget.status) editChanges.push(`Status: ${editingPeek.status} → ${updatedTarget.status}`);
+      if (editingPeek.progressPercentage !== updatedTarget.progressPercentage) editChanges.push(`Progress: ${editingPeek.progressPercentage}% → ${updatedTarget.progressPercentage}%`);
+      if (editingPeek.targetVersion !== updatedTarget.targetVersion) editChanges.push(`Target: ${editingPeek.targetVersion} → ${updatedTarget.targetVersion}`);
+      if (editingPeek.content !== updatedTarget.content) editChanges.push('Description updated');
+      void sendUpdateLogToGoogleChatHook({
+        title: `Sneak Peek Updated: ${updatedTarget.title}`,
+        category: 'Sneak Peeks Update',
+        action: 'edit_sneak_peek',
+        targetId: updatedTarget.id,
+        updatedBy: currentUser ? `${currentUser.username} (@${currentUser.handle})` : 'Staff',
+        summary: updatedTarget.content,
+        changes: editChanges.length ? editChanges : ['[Modified] Sneak peek details updated'],
+      });
     }
     setShowEditModal(false);
     setEditingPeek(null);
@@ -422,6 +452,7 @@ export function SneakPeeks() {
   const handleDeleteSneakPeek = async (peekId: string) => {
     if (!isStaffOrOwner) return;
     if (!window.confirm("Are you sure you want to delete this sneak peek?")) return;
+    const targetPeek = sneakPeeks.find(p => p.id === peekId);
 
     // Track in local deletion cache to prevent seed resurrection
     const deleted = JSON.parse(localStorage.getItem('deleted_sneak_peeks') || '[]');
@@ -435,6 +466,15 @@ export function SneakPeeks() {
 
     try {
       await deleteSneakPeekFromDB(peekId);
+      void sendUpdateLogToGoogleChatHook({
+        title: `Sneak Peek Deleted: ${targetPeek?.title || peekId}`,
+        category: 'Sneak Peeks Update',
+        action: 'delete_sneak_peek',
+        targetId: peekId,
+        updatedBy: currentUser ? `${currentUser.username} (@${currentUser.handle})` : 'Staff',
+        summary: `Deleted sneak peek "${targetPeek?.title || peekId}".`,
+        changes: [`[Deleted] ${targetPeek?.title || peekId}`],
+      });
     } catch (err) {
       console.error("Error deleting sneak peek from DB:", err);
     }

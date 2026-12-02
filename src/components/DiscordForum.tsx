@@ -5,6 +5,7 @@ import {
   getUsers, announceForumPostToEveryone, getForumEditRequests, saveForumEditRequests, 
   deleteForumEditRequestFromDB, isQuotaBlocked, isFirebasePartDisabledNow, FIREBASE_OUTAGE_MESSAGE
 } from '../lib/db';
+import { sendUpdateLogToGoogleChatHook } from '../lib/utils';
 import { FAQCategory, FAQPost, FAQReply, User, ForumEditRequest } from '../types';
 import { 
   Hash, Search, Pin, MessageSquare, Plus, Settings, Trash2, Send, 
@@ -265,6 +266,21 @@ export function DiscordForum() {
       await announceForumPostToEveryone(newPost, currentUser);
     }
 
+    void sendUpdateLogToGoogleChatHook({
+      title: `Forum Update Posted: ${newPost.title}`,
+      category: 'Updates & Announcements',
+      action: 'create_forum_post',
+      targetId: newPost.id,
+      updatedBy: `${currentUser.username} (@${currentUser.handle})`,
+      summary: newPost.content,
+      changes: [
+        `[Added] Post: ${newPost.title}`,
+        `Category: ${categories.find(c => c.id === newPost.categoryId)?.name || newPost.categoryId}`,
+        `Pinned: ${newPost.pinned ? 'Yes' : 'No'}`,
+        `Announced to Everyone: ${announceToEveryone ? 'Yes' : 'No'}`,
+      ],
+    });
+
     setNewTitle('');
     setNewContent('');
     setIsPinned(false);
@@ -296,6 +312,16 @@ export function DiscordForum() {
     setCategories(updated);
     await saveFAQCategories(updated);
 
+    void sendUpdateLogToGoogleChatHook({
+      title: `Forum Category Added: ${newCat.name}`,
+      category: 'Updates & Announcements',
+      action: 'create_forum_category',
+      targetId: newCat.id,
+      updatedBy: currentUser ? `${currentUser.username} (@${currentUser.handle})` : 'Staff',
+      summary: newCat.description || `Added category ${newCat.name}`,
+      changes: [`[Added] Category ${newCat.icon} ${newCat.name}`],
+    });
+
     setCatName('');
     setCatDesc('');
   };
@@ -307,10 +333,21 @@ export function DiscordForum() {
       alert("At least one category is required.");
       return;
     }
+    const targetCat = categories.find(c => c.id === catId);
     const updated = categories.filter(c => c.id !== catId);
     setCategories(updated);
     await saveFAQCategories(updated);
     if (activeCategoryId === catId) setActiveCategoryId(null);
+
+    void sendUpdateLogToGoogleChatHook({
+      title: `Forum Category Deleted: ${targetCat?.name || catId}`,
+      category: 'Updates & Announcements',
+      action: 'delete_forum_category',
+      targetId: catId,
+      updatedBy: currentUser ? `${currentUser.username} (@${currentUser.handle})` : 'Staff',
+      summary: `Deleted forum category ${targetCat?.name || catId}`,
+      changes: [`[Deleted] Category: ${targetCat?.name || catId}`],
+    });
   };
 
   // Handle deleting post
@@ -318,10 +355,21 @@ export function DiscordForum() {
     if (!isStaffOrOwner) return;
     if (!window.confirm("Are you sure you want to delete this FAQ thread?")) return;
     
+    const targetPost = posts.find(p => p.id === postId);
     await deleteFAQPostFromDB(postId);
     const updated = posts.filter(p => p.id !== postId);
     setPosts(updated);
     if (selectedPost?.id === postId) setSelectedPost(null);
+
+    void sendUpdateLogToGoogleChatHook({
+      title: `Forum Update Deleted: ${targetPost?.title || postId}`,
+      category: 'Updates & Announcements',
+      action: 'delete_forum_post',
+      targetId: postId,
+      updatedBy: currentUser ? `${currentUser.username} (@${currentUser.handle})` : 'Staff',
+      summary: `Deleted post "${targetPost?.title || postId}".`,
+      changes: [`[Deleted] Post: ${targetPost?.title || postId}`],
+    });
   };
 
   const handleEditPost = (post: FAQPost) => {
@@ -397,6 +445,20 @@ export function DiscordForum() {
       if (selectedPost?.id === editingPost.id) {
         setSelectedPost(updatedPosts.find(p => p.id === editingPost.id) || null);
       }
+      const editChanges: string[] = [];
+      if (editingPost.title !== newTitle.trim()) editChanges.push(`Title: "${editingPost.title}" → "${newTitle.trim()}"`);
+      if (editingPost.content !== newContent.trim()) editChanges.push('Content updated');
+      if (editingPost.categoryId !== newCategory) editChanges.push(`Category: ${editingPost.categoryId} → ${newCategory}`);
+      if (Boolean(editingPost.pinned) !== Boolean(isPinned)) editChanges.push(`Pinned: ${Boolean(editingPost.pinned)} → ${Boolean(isPinned)}`);
+      void sendUpdateLogToGoogleChatHook({
+        title: `Forum Update Edited: ${newTitle.trim()}`,
+        category: 'Updates & Announcements',
+        action: 'edit_forum_post',
+        targetId: editingPost.id,
+        updatedBy: `${currentUser.username} (@${currentUser.handle})`,
+        summary: newContent.trim(),
+        changes: editChanges.length ? editChanges : ['[Modified] Forum update saved'],
+      });
     }
 
     setShowEditModal(false);
@@ -430,6 +492,19 @@ export function DiscordForum() {
 
     setPosts(updatedPosts);
     await saveFAQPosts(updatedPosts);
+
+    void sendUpdateLogToGoogleChatHook({
+      title: `Forum Update Edit Approved: ${req.proposedTitle}`,
+      category: 'Updates & Announcements',
+      action: 'approve_forum_edit',
+      targetId: req.postId,
+      updatedBy: currentUser ? `${currentUser.username} (@${currentUser.handle})` : 'Owner',
+      summary: req.proposedContent,
+      changes: [
+        `Approved staff edit (${req.staffId})`,
+        `Title: ${req.proposedTitle}`,
+      ],
+    });
 
     const updatedReqs = editRequests.filter(r => r.id !== req.id);
     setEditRequests(updatedReqs);

@@ -460,9 +460,9 @@ export function Explore() {
                   >
                     <div className="relative mb-2.5">
                       <img 
-                        src={account.avatarUrl} 
+                        src={account.avatarUrl || undefined} 
                         alt="" 
-                        className="w-14 h-14 rounded-full object-cover border border-zinc-700 group-hover:border-zinc-500 transition-colors"
+                        className="w-14 h-14 rounded-full bg-zinc-800 object-cover border border-zinc-700 group-hover:border-zinc-500 transition-colors"
                       />
                       {account.isVerified && (
                         <div className="absolute -bottom-1 -right-1 bg-cyan-500 text-black rounded-full p-0.5 shadow">
@@ -1944,7 +1944,7 @@ function LiveBroadcastRoom({ streamId }: { streamId: string }) {
               <div className="flex flex-col items-center gap-4 text-center p-8">
                 <div className="relative">
                   <div className="absolute -inset-4 rounded-full bg-[#FE2C55]/20 animate-ping" />
-                  <img src={stream.hostAvatar} alt="" className="relative w-28 h-28 rounded-full object-cover border-4 border-[#FE2C55]" />
+                  <img src={stream.hostAvatar || undefined} alt="" className="relative w-28 h-28 rounded-full bg-zinc-800 object-cover border-4 border-[#FE2C55]" />
                 </div>
                 <div>
                   <p className="text-lg font-black text-white">Audio Stage Live</p>
@@ -1966,7 +1966,7 @@ function LiveBroadcastRoom({ streamId }: { streamId: string }) {
                 <video ref={viewerVideoRef} autoPlay playsInline className="hidden" />
                 <div className="relative">
                   <div className="absolute -inset-4 rounded-full bg-emerald-500/20 animate-ping" />
-                  <img src={stream.hostAvatar} alt="" className="relative w-28 h-28 rounded-full object-cover border-4 border-emerald-400" />
+                  <img src={stream.hostAvatar || undefined} alt="" className="relative w-28 h-28 rounded-full bg-zinc-800 object-cover border-4 border-emerald-400" />
                 </div>
                 <div>
                   <p className="text-lg font-black text-white">{stream.hostUsername} is on Audio Stage</p>
@@ -2546,7 +2546,7 @@ function LiveBroadcastRoom({ streamId }: { streamId: string }) {
               return (
                 <div key={v.id} className="flex items-center justify-between p-2.5 rounded-2xl bg-zinc-900/70 border border-zinc-800">
                   <Link to={`/profile/${v.handle}`} className="flex items-center gap-2.5 min-w-0">
-                    <img src={v.avatarUrl} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+                    <img src={v.avatarUrl || undefined} alt="" className="w-8 h-8 rounded-full bg-zinc-800 object-cover shrink-0" />
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-white truncate flex items-center gap-1">
                         <span>{v.username}</span>

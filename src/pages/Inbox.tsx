@@ -1,23 +1,79 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useAppStore } from '../store';
 import { getNotificationsForUser, getMessagesForUser, getUsers, getGroupChatsForUser, saveGroupChats, getReports, getReportsForUser, addReport, isFirebasePartDisabledNow, FIREBASE_OUTAGE_MESSAGE } from '../lib/db';
+import {
+  initGoogleChatAuth,
+  googleChatSignIn,
+  getGoogleChatAccessToken,
+  disconnectGoogleChatSession,
+  listGoogleChatSpaces,
+  createGoogleChatSpace,
+  listGoogleChatMessages,
+  listGoogleChatMemberships,
+  sendGoogleChatMessage,
+  updateGoogleChatMessage,
+  deleteGoogleChatMessage,
+  addGoogleChatReaction,
+  GoogleChatSpace,
+  GoogleChatMessage,
+  GoogleChatMembership,
+  GoogleChatApiError,
+  GOOGLE_CHAT_APP_CONFIG_URL,
+} from '../lib/firebase';
 import { AppNotification, Message, User, GroupChat, Report } from '../types';
-import { Heart, MessageCircle, UserPlus, Bell, ShieldCheck, Users, Plus, X, Search, Check, LifeBuoy, Phone, Activity, Server, Database, Sparkles, Youtube, ShieldAlert, Paperclip } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Heart, MessageCircle, UserPlus, Bell, ShieldCheck, Users, Plus, X, Search, Check, LifeBuoy, Phone, Activity, Server, Database, Sparkles, Youtube, ShieldAlert, Paperclip, RefreshCw, Send, Trash2, Edit3, ExternalLink, Loader2, ArrowLeft, LogOut, AlertTriangle, Hash } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { checkSystemHealth, SystemStatus } from '../lib/diagnostics';
 import { HolographicBadge } from '../components/UIPolish';
 
-export function Inbox() {
+type InboxTab = 'activity' | 'messages' | 'groups' | 'google_chat';
+
+type PendingGoogleChatMutation =
+  | { type: 'create_space'; displayName: string }
+  | { type: 'send_message'; spaceName: string; spaceLabel: string; text: string }
+  | { type: 'edit_message'; messageName: string; originalText: string; newText: string }
+  | { type: 'delete_message'; messageName: string; previewText: string }
+  | { type: 'add_reaction'; messageName: string; emoji: string; previewText: string };
+
+export function Inbox({ initialTab }: { initialTab?: InboxTab } = {}) {
   const { 
     currentUser, 
     setCallData, 
     setIsCalling 
   } = useAppStore();
+  const [searchParams] = useSearchParams();
+  const resolvedInitialTab: InboxTab =
+    initialTab && initialTab !== 'google_chat' ? initialTab : 'activity';
   const [notifications, setNotifications] = useState<(AppNotification & { fromUser: User })[]>([]);
   const [conversations, setConversations] = useState<{ user?: User, group?: GroupChat, lastMessage: Message }[]>([]);
   const [intercomReports, setIntercomReports] = useState<Report[]>([]);
-  const [activeTab, setActiveTab] = useState<'activity' | 'messages' | 'groups'>('activity');
+  const [activeTab, setActiveTab] = useState<InboxTab>(resolvedInitialTab);
   const [showNotificationPrompt, setShowNotificationPrompt] = useState(false);
+
+  // Google Chat Workspace state (token cached strictly in memory)
+  const [needsGoogleChatAuth, setNeedsGoogleChatAuth] = useState(true);
+  const [googleChatToken, setGoogleChatToken] = useState<string | null>(null);
+  const [googleChatAccount, setGoogleChatAccount] = useState<{ email: string; displayName: string } | null>(null);
+  const [isGoogleChatSigningIn, setIsGoogleChatSigningIn] = useState(false);
+  const [googleChatSpaces, setGoogleChatSpaces] = useState<GoogleChatSpace[]>([]);
+  const [selectedGoogleSpace, setSelectedGoogleSpace] = useState<GoogleChatSpace | null>(null);
+  const [googleChatMessages, setGoogleChatMessages] = useState<GoogleChatMessage[]>([]);
+  const [googleChatMembers, setGoogleChatMembers] = useState<GoogleChatMembership[]>([]);
+  const [showGoogleMembers, setShowGoogleMembers] = useState(false);
+  const [loadingGoogleSpaces, setLoadingGoogleSpaces] = useState(false);
+  const [loadingGoogleMessages, setLoadingGoogleMessages] = useState(false);
+  const [googleChatDraft, setGoogleChatDraft] = useState('');
+  const [newSpaceName, setNewSpaceName] = useState('');
+  const [showNewSpaceForm, setShowNewSpaceForm] = useState(false);
+  const [editingMessageName, setEditingMessageName] = useState<string | null>(null);
+  const [editingMessageText, setEditingMessageText] = useState('');
+  const [googleChatError, setGoogleChatError] = useState<{
+    message: string;
+    needsAppConfig?: boolean;
+    isConsumerAccountError?: boolean;
+  } | null>(null);
+  const [pendingChatMutation, setPendingChatMutation] = useState<PendingGoogleChatMutation | null>(null);
+  const [executingChatMutation, setExecutingChatMutation] = useState(false);
   
   // Support state
   const [showSupportModal, setShowSupportModal] = useState(false);
@@ -269,10 +325,182 @@ export function Inbox() {
     }, 2000);
   };
 
-  if (!currentUser) return <div className="p-8 text-center">Please log in to view your inbox.</div>;
+  useEffect(() => {
+    if (initialTab && initialTab !== 'google_chat') {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
+
+  const handleGoogleChatApiError = useCallback((err: any) => {
+    if (err instanceof GoogleChatApiError) {
+      if (err.needsAuth) {
+        setGoogleChatToken(null);
+        setNeedsGoogleChatAuth(true);
+      }
+      setGoogleChatError({
+        message: err.message,
+        needsAppConfig: err.needsAppConfig,
+        isConsumerAccountError: err.isConsumerAccountError,
+      });
+      return;
+    }
+    setGoogleChatError({
+      message: err?.message || 'Unable to communicate with Google Chat API.',
+    });
+  }, []);
+
+  const fetchSpacesWithToken = useCallback(async (token: string) => {
+    setLoadingGoogleSpaces(true);
+    setGoogleChatError(null);
+    try {
+      const spaces = await listGoogleChatSpaces(token);
+      setGoogleChatSpaces(spaces);
+    } catch (err) {
+      handleGoogleChatApiError(err);
+    } finally {
+      setLoadingGoogleSpaces(false);
+    }
+  }, [handleGoogleChatApiError]);
+
+  const fetchSpaceThread = useCallback(async (token: string, spaceName: string) => {
+    setLoadingGoogleMessages(true);
+    setGoogleChatError(null);
+    try {
+      const [msgs, members] = await Promise.all([
+        listGoogleChatMessages(token, spaceName),
+        listGoogleChatMemberships(token, spaceName).catch(() => [] as GoogleChatMembership[]),
+      ]);
+      setGoogleChatMessages(msgs);
+      setGoogleChatMembers(members);
+    } catch (err) {
+      handleGoogleChatApiError(err);
+    } finally {
+      setLoadingGoogleMessages(false);
+    }
+  }, [handleGoogleChatApiError]);
+
+  useEffect(() => {
+    const unsub = initGoogleChatAuth(
+      (fbUser, token) => {
+        setGoogleChatToken(token);
+        setGoogleChatAccount({
+          email: fbUser.email || '',
+          displayName: fbUser.displayName || fbUser.email || 'Google Workspace User',
+        });
+        setNeedsGoogleChatAuth(false);
+      },
+      () => {
+        setGoogleChatToken(null);
+        setNeedsGoogleChatAuth(true);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'google_chat') return;
+    getGoogleChatAccessToken().then((token) => {
+      if (token) {
+        setGoogleChatToken(token);
+        setNeedsGoogleChatAuth(false);
+        void fetchSpacesWithToken(token);
+      } else {
+        setNeedsGoogleChatAuth(true);
+      }
+    });
+  }, [activeTab, fetchSpacesWithToken]);
+
+  const handleGoogleChatLogin = async () => {
+    setIsGoogleChatSigningIn(true);
+    setGoogleChatError(null);
+    try {
+      const result = await googleChatSignIn();
+      setGoogleChatToken(result.accessToken);
+      setGoogleChatAccount({
+        email: result.user.email || '',
+        displayName: result.user.displayName || result.user.email || 'Google Workspace User',
+      });
+      setNeedsGoogleChatAuth(false);
+      await fetchSpacesWithToken(result.accessToken);
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setGoogleChatError({
+          message: 'Sign-in popup was closed before completing Google authentication. Click "Sign in with Google" to try again.',
+        });
+      } else if (code === 'auth/popup-blocked') {
+        setGoogleChatError({
+          message: 'Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.',
+        });
+      } else {
+        setGoogleChatError({
+          message: err?.message || 'Google Sign-in failed. Please try again.',
+        });
+      }
+    } finally {
+      setIsGoogleChatSigningIn(false);
+    }
+  };
+
+  const handleConfirmChatMutation = async () => {
+    if (!pendingChatMutation) return;
+    const token = googleChatToken || (await getGoogleChatAccessToken());
+    if (!token) {
+      setPendingChatMutation(null);
+      setNeedsGoogleChatAuth(true);
+      return;
+    }
+    setExecutingChatMutation(true);
+    setGoogleChatError(null);
+    try {
+      if (pendingChatMutation.type === 'create_space') {
+        const created = await createGoogleChatSpace(token, pendingChatMutation.displayName);
+        setShowNewSpaceForm(false);
+        setNewSpaceName('');
+        await fetchSpacesWithToken(token);
+        setSelectedGoogleSpace(created);
+        await fetchSpaceThread(token, created.name);
+      } else if (pendingChatMutation.type === 'send_message') {
+        await sendGoogleChatMessage(token, pendingChatMutation.spaceName, pendingChatMutation.text);
+        setGoogleChatDraft('');
+        await fetchSpaceThread(token, pendingChatMutation.spaceName);
+      } else if (pendingChatMutation.type === 'edit_message') {
+        await updateGoogleChatMessage(token, pendingChatMutation.messageName, pendingChatMutation.newText);
+        setEditingMessageName(null);
+        setEditingMessageText('');
+        if (selectedGoogleSpace) {
+          await fetchSpaceThread(token, selectedGoogleSpace.name);
+        }
+      } else if (pendingChatMutation.type === 'delete_message') {
+        await deleteGoogleChatMessage(token, pendingChatMutation.messageName);
+        if (selectedGoogleSpace) {
+          await fetchSpaceThread(token, selectedGoogleSpace.name);
+        }
+      } else if (pendingChatMutation.type === 'add_reaction') {
+        await addGoogleChatReaction(token, pendingChatMutation.messageName, pendingChatMutation.emoji);
+        if (selectedGoogleSpace) {
+          await fetchSpaceThread(token, selectedGoogleSpace.name);
+        }
+      }
+      setPendingChatMutation(null);
+    } catch (err) {
+      setPendingChatMutation(null);
+      handleGoogleChatApiError(err);
+    } finally {
+      setExecutingChatMutation(false);
+    }
+  };
+
+  if (!currentUser) {
+    return (
+      <div className="p-8 text-center space-y-4">
+        <p>Please log in to view your inbox.</p>
+      </div>
+    );
+  }
 
   return (
-    <div className="w-full max-w-2xl mx-auto border-x border-zinc-200 dark:border-zinc-800 h-full flex flex-col bg-white dark:bg-zinc-950 relative">
+    <div className="w-full max-w-3xl mx-auto border-x border-zinc-200 dark:border-zinc-800 h-full flex flex-col bg-white dark:bg-zinc-950 relative">
       <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between sticky top-0 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md z-10">
         <div className="flex items-center gap-3">
           <h1 className="text-xl font-bold">Inbox</h1>
@@ -320,25 +548,29 @@ export function Inbox() {
         </div>
       )}
       
-      <div className="flex border-b border-zinc-200 dark:border-zinc-800 shrink-0">
-        <button 
-          onClick={() => setActiveTab('activity')}
-          className={`flex-1 py-4 font-semibold ${activeTab === 'activity' ? 'text-zinc-900 dark:text-white border-b-2 border-zinc-900 dark:border-white' : 'text-zinc-500'}`}
-        >
-          Activity
-        </button>
-        <button 
-          onClick={() => setActiveTab('messages')}
-          className={`flex-1 py-4 font-semibold ${activeTab === 'messages' ? 'text-zinc-900 dark:text-white border-b-2 border-zinc-900 dark:border-white' : 'text-zinc-500'}`}
-        >
-          People
-        </button>
-        <button 
-          onClick={() => setActiveTab('groups')}
-          className={`flex-1 py-4 font-semibold ${activeTab === 'groups' ? 'text-zinc-900 dark:text-white border-b-2 border-zinc-900 dark:border-white' : 'text-zinc-500'}`}
-        >
-          Groups
-        </button>
+      <div className="flex border-b border-zinc-200 dark:border-zinc-800 shrink-0 overflow-x-auto">
+        {currentUser && (
+          <>
+            <button 
+              onClick={() => setActiveTab('activity')}
+              className={`flex-1 py-4 px-2 font-semibold text-sm whitespace-nowrap ${activeTab === 'activity' ? 'text-zinc-900 dark:text-white border-b-2 border-zinc-900 dark:border-white' : 'text-zinc-500'}`}
+            >
+              Activity
+            </button>
+            <button 
+              onClick={() => setActiveTab('messages')}
+              className={`flex-1 py-4 px-2 font-semibold text-sm whitespace-nowrap ${activeTab === 'messages' ? 'text-zinc-900 dark:text-white border-b-2 border-zinc-900 dark:border-white' : 'text-zinc-500'}`}
+            >
+              People
+            </button>
+            <button 
+              onClick={() => setActiveTab('groups')}
+              className={`flex-1 py-4 px-2 font-semibold text-sm whitespace-nowrap ${activeTab === 'groups' ? 'text-zinc-900 dark:text-white border-b-2 border-zinc-900 dark:border-white' : 'text-zinc-500'}`}
+            >
+              Groups
+            </button>
+          </>
+        )}
       </div>
       
       <div className="flex-1 overflow-y-auto">
@@ -353,7 +585,7 @@ export function Inbox() {
               notifications.map(n => (
                 <div key={n.id} className="p-4 flex items-center gap-4 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors">
                   <div className="relative">
-                    <img src={n.fromUser.avatarUrl} alt="" className="w-12 h-12 rounded-full" />
+                    <img src={n.fromUser.avatarUrl || undefined} alt="" className="w-12 h-12 rounded-full bg-zinc-200 dark:bg-zinc-800 object-cover" />
                     <div className={`absolute -bottom-1 -right-1 w-6 h-6 rounded-full border-2 border-white dark:border-zinc-950 flex items-center justify-center text-white
                       ${n.type === 'like' ? 'bg-pink-600' : n.type === 'follow' ? 'bg-blue-500' : n.type === 'forum_announcement' ? 'bg-[#5865F2]' : n.type === 'tradient_reward' ? 'bg-indigo-600' : n.type === 'moderation' ? 'bg-amber-600' : n.type === 'intercom' ? 'bg-emerald-600' : 'bg-green-500'}`}>
                       {n.type === 'like' && <Heart size={12} className="fill-current" />}
@@ -414,7 +646,7 @@ export function Inbox() {
               ))
             )}
           </div>
-        ) : activeTab === 'messages' ? (
+        ) : activeTab === 'messages' && currentUser ? (
           <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
             {intercomReports.map(rep => (
               <Link
@@ -454,7 +686,7 @@ export function Inbox() {
                 const link = `/messages/${c.user!.handle}`;
                 return (
                   <Link to={link} key={c.user!.id} className="p-4 flex items-center gap-4 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors">
-                    <img src={c.user!.avatarUrl} alt="" className="w-14 h-14 rounded-full object-cover" />
+                    <img src={c.user!.avatarUrl || undefined} alt="" className="w-14 h-14 rounded-full bg-zinc-200 dark:bg-zinc-800 object-cover" />
                     <div className="flex-1 min-w-0">
                       <h3 className="font-bold truncate flex items-center gap-1">
                         {c.user!.username}
@@ -468,6 +700,461 @@ export function Inbox() {
                   </Link>
                 );
               })
+            )}
+          </div>
+        ) : activeTab === 'google_chat' ? (
+          <div className="p-4 space-y-4">
+            {needsGoogleChatAuth || !googleChatToken ? (
+              <div className="max-w-lg mx-auto my-6 p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 space-y-5">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-600/15 border border-emerald-500/30 text-emerald-500 flex items-center justify-center shrink-0">
+                    <MessageCircle size={24} />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-bold text-zinc-900 dark:text-white">Connect Google Chat</h2>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                      View spaces, read threads, react, and send messages with your Google Workspace account.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-700 dark:text-amber-300 space-y-1.5">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle size={14} className="shrink-0" />
+                    <span>Google Chat Prerequisites</span>
+                  </p>
+                  <ul className="list-disc pl-5 space-y-1 text-[11px] leading-relaxed">
+                    <li>
+                      Requires a <strong>Business or Enterprise Google Workspace account</strong> with Google Chat access (consumer <code>@gmail.com</code> accounts are not supported).
+                    </li>
+                    <li>
+                      Requires one-time Chat app setup (App name, Avatar URL, Description) on{' '}
+                      <a
+                        href={GOOGLE_CHAT_APP_CONFIG_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline font-semibold inline-flex items-center gap-0.5"
+                      >
+                        Google Chat API Configuration
+                        <ExternalLink size={11} />
+                      </a>
+                      .
+                    </li>
+                  </ul>
+                </div>
+
+                {googleChatError && (
+                  <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-600 dark:text-red-300 space-y-2">
+                    <p className="font-semibold">{googleChatError.message}</p>
+                    {googleChatError.needsAppConfig && (
+                      <a
+                        href={GOOGLE_CHAT_APP_CONFIG_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white font-bold text-[11px]"
+                      >
+                        <span>Configure Chat App in Google Cloud Console</span>
+                        <ExternalLink size={12} />
+                      </a>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={handleGoogleChatLogin}
+                    disabled={isGoogleChatSigningIn}
+                    className="gsi-material-button inline-flex items-center justify-center gap-3 px-5 py-2.5 rounded-md bg-white text-zinc-800 border border-zinc-300 hover:bg-zinc-50 hover:shadow-sm font-medium text-sm transition-all disabled:opacity-60 cursor-pointer shadow-xs"
+                  >
+                    <div className="gsi-material-button-state" />
+                    <div className="gsi-material-button-content-wrapper flex items-center gap-3">
+                      <div className="gsi-material-button-icon w-5 h-5 shrink-0">
+                        <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" className="w-5 h-5 block">
+                          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                          <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                          <path fill="none" d="M0 0h48v48H0z" />
+                        </svg>
+                      </div>
+                      <span className="gsi-material-button-contents font-semibold">
+                        {isGoogleChatSigningIn ? 'Connecting...' : 'Sign in with Google'}
+                      </span>
+                    </div>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {/* Connected Account Toolbar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+                      {googleChatAccount?.displayName || 'Google Workspace Connected'}
+                    </p>
+                    {googleChatAccount?.email && (
+                      <p className="text-[11px] text-zinc-500 truncate">{googleChatAccount.email}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowNewSpaceForm(prev => !prev)}
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1"
+                    >
+                      <Plus size={14} />
+                      <span>New Space</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedGoogleSpace) {
+                          void fetchSpaceThread(googleChatToken, selectedGoogleSpace.name);
+                        } else {
+                          void fetchSpacesWithToken(googleChatToken);
+                        }
+                      }}
+                      className="p-1.5 rounded-lg bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200"
+                      title="Refresh Google Chat"
+                    >
+                      <RefreshCw size={15} className={loadingGoogleSpaces || loadingGoogleMessages ? 'animate-spin' : ''} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        disconnectGoogleChatSession();
+                        setGoogleChatToken(null);
+                        setNeedsGoogleChatAuth(true);
+                        setSelectedGoogleSpace(null);
+                        setGoogleChatSpaces([]);
+                        setGoogleChatMessages([]);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-xs font-semibold flex items-center gap-1"
+                    >
+                      <LogOut size={13} />
+                      <span>Disconnect</span>
+                    </button>
+                  </div>
+                </div>
+
+                {showNewSpaceForm && (
+                  <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={newSpaceName}
+                      onChange={e => setNewSpaceName(e.target.value)}
+                      placeholder="New Google Chat Space name..."
+                      className="flex-1 px-3 py-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm outline-none focus:border-emerald-500"
+                    />
+                    <button
+                      type="button"
+                      disabled={!newSpaceName.trim()}
+                      onClick={() =>
+                        setPendingChatMutation({
+                          type: 'create_space',
+                          displayName: newSpaceName.trim(),
+                        })
+                      }
+                      className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold"
+                    >
+                      Create Space
+                    </button>
+                  </div>
+                )}
+
+                {googleChatError && (
+                  <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-600 dark:text-red-300 space-y-2">
+                    <p className="font-semibold">{googleChatError.message}</p>
+                    {googleChatError.needsAppConfig && (
+                      <div className="space-y-1">
+                        <p className="text-[11px]">
+                          Configure your Chat app details (App name, Avatar URL, Description) in Google Cloud Console, then click Refresh.
+                        </p>
+                        <a
+                          href={GOOGLE_CHAT_APP_CONFIG_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white font-bold text-[11px]"
+                        >
+                          <span>Open Google Chat API Configuration</span>
+                          <ExternalLink size={12} />
+                        </a>
+                      </div>
+                    )}
+                    {googleChatError.isConsumerAccountError && (
+                      <p className="text-[11px]">
+                        Note: Google Chat API requires a Business or Enterprise Google Workspace account rather than a consumer <code>@gmail.com</code> account.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {!selectedGoogleSpace ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between px-1">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+                        Your Spaces ({googleChatSpaces.length})
+                      </h3>
+                    </div>
+                    {loadingGoogleSpaces ? (
+                      <div className="p-8 flex flex-col items-center text-zinc-500 gap-2">
+                        <Loader2 className="animate-spin" size={24} />
+                        <p className="text-xs">Loading Google Chat spaces...</p>
+                      </div>
+                    ) : googleChatSpaces.length === 0 ? (
+                      <div className="p-8 text-center text-zinc-500 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 space-y-2">
+                        <MessageCircle size={32} className="mx-auto text-zinc-400" />
+                        <p className="text-sm font-semibold">No Google Chat spaces found</p>
+                        <p className="text-xs">Create a new space above or join spaces in Google Chat.</p>
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-zinc-100 dark:divide-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                        {googleChatSpaces.map(space => (
+                          <button
+                            key={space.name}
+                            type="button"
+                            onClick={() => {
+                              setSelectedGoogleSpace(space);
+                              setShowGoogleMembers(false);
+                              void fetchSpaceThread(googleChatToken, space.name);
+                            }}
+                            className="w-full p-3.5 flex items-center gap-3 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors text-left"
+                          >
+                            <div className="w-10 h-10 rounded-xl bg-emerald-600/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                              <Hash size={18} />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="font-bold text-sm truncate text-zinc-900 dark:text-white">
+                                {space.displayName || space.name}
+                              </p>
+                              <p className="text-[11px] text-zinc-500 truncate">
+                                {space.spaceType || space.type || 'SPACE'}
+                                {typeof space.membershipCount?.joinedDirectHumanUserCount === 'number'
+                                  ? ` · ${space.membershipCount.joinedDirectHumanUserCount} members`
+                                  : ''}
+                              </p>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden flex flex-col">
+                    {/* Space Header */}
+                    <div className="p-3 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedGoogleSpace(null);
+                            setGoogleChatMessages([]);
+                            setGoogleChatMembers([]);
+                            setShowGoogleMembers(false);
+                          }}
+                          className="p-1.5 rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-800"
+                        >
+                          <ArrowLeft size={16} />
+                        </button>
+                        <div className="min-w-0">
+                          <h3 className="font-bold text-sm truncate">
+                            {selectedGoogleSpace.displayName || selectedGoogleSpace.name}
+                          </h3>
+                          <p className="text-[10px] text-zinc-500 truncate">{selectedGoogleSpace.name}</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowGoogleMembers(prev => !prev)}
+                        className="px-2.5 py-1 rounded-lg bg-zinc-200 dark:bg-zinc-800 text-[11px] font-semibold flex items-center gap-1"
+                      >
+                        <Users size={13} />
+                        <span>Members ({googleChatMembers.length})</span>
+                      </button>
+                    </div>
+
+                    {showGoogleMembers && (
+                      <div className="p-3 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 max-h-40 overflow-y-auto space-y-1.5">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Space Members</p>
+                        {googleChatMembers.length === 0 ? (
+                          <p className="text-xs text-zinc-500">No member details available.</p>
+                        ) : (
+                          googleChatMembers.map(m => (
+                            <div key={m.name} className="text-xs flex items-center justify-between">
+                              <span className="font-medium truncate">
+                                {m.member?.displayName || m.member?.name || m.name}
+                              </span>
+                              <span className="text-[10px] text-zinc-500">{m.role || m.state}</span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+
+                    {/* Messages Thread */}
+                    <div className="p-3 space-y-3 max-h-[420px] overflow-y-auto bg-white dark:bg-zinc-950">
+                      {loadingGoogleMessages ? (
+                        <div className="py-10 flex flex-col items-center text-zinc-500 gap-2">
+                          <Loader2 className="animate-spin" size={22} />
+                          <p className="text-xs">Loading messages...</p>
+                        </div>
+                      ) : googleChatMessages.length === 0 ? (
+                        <div className="py-10 text-center text-zinc-500 text-xs">
+                          No messages in this space yet. Send the first message below.
+                        </div>
+                      ) : (
+                        googleChatMessages.map(msg => {
+                          const isEditing = editingMessageName === msg.name;
+                          const bodyText = msg.text || msg.formattedText || '(Attachment or card message)';
+                          return (
+                            <div key={msg.name} className="p-3 rounded-xl border border-zinc-100 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/50 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
+                                  {msg.sender?.displayName || msg.sender?.name || 'Workspace Member'}
+                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  {msg.createTime && (
+                                    <span className="text-[10px] text-zinc-400">
+                                      {new Date(msg.createTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                    </span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingMessageName(msg.name);
+                                      setEditingMessageText(msg.text || '');
+                                    }}
+                                    className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                                    title="Edit message"
+                                  >
+                                    <Edit3 size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPendingChatMutation({
+                                        type: 'delete_message',
+                                        messageName: msg.name,
+                                        previewText: bodyText,
+                                      })
+                                    }
+                                    className="p-1 text-zinc-400 hover:text-red-500"
+                                    title="Delete message"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {isEditing ? (
+                                <div className="flex gap-2 pt-1">
+                                  <input
+                                    type="text"
+                                    value={editingMessageText}
+                                    onChange={e => setEditingMessageText(e.target.value)}
+                                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-xs outline-none"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={!editingMessageText.trim()}
+                                    onClick={() =>
+                                      setPendingChatMutation({
+                                        type: 'edit_message',
+                                        messageName: msg.name,
+                                        originalText: bodyText,
+                                        newText: editingMessageText.trim(),
+                                      })
+                                    }
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold disabled:opacity-50"
+                                  >
+                                    Save
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingMessageName(null);
+                                      setEditingMessageText('');
+                                    }}
+                                    className="px-2 py-1 rounded-lg bg-zinc-200 dark:bg-zinc-800 text-xs"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <p className="text-sm text-zinc-700 dark:text-zinc-200 whitespace-pre-wrap break-words">
+                                  {bodyText}
+                                </p>
+                              )}
+
+                              {/* Reactions & Quick React */}
+                              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                {(msg.emojiReactionSummaries || []).map((r, idx) => (
+                                  <span
+                                    key={`${msg.name}_rx_${idx}`}
+                                    className="px-2 py-0.5 rounded-full bg-zinc-200/80 dark:bg-zinc-800 text-[11px] font-medium"
+                                  >
+                                    {r.emoji?.unicode || '👍'} {r.reactionCount || 1}
+                                  </span>
+                                ))}
+                                {['👍', '❤️', '😂', '🔥'].map(emoji => (
+                                  <button
+                                    key={emoji}
+                                    type="button"
+                                    onClick={() =>
+                                      setPendingChatMutation({
+                                        type: 'add_reaction',
+                                        messageName: msg.name,
+                                        emoji,
+                                        previewText: bodyText,
+                                      })
+                                    }
+                                    className="px-1.5 py-0.5 rounded-full text-[11px] hover:bg-zinc-200 dark:hover:bg-zinc-800 opacity-70 hover:opacity-100 transition-opacity"
+                                    title={`React with ${emoji}`}
+                                  >
+                                    {emoji}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {/* Composer */}
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!googleChatDraft.trim()) return;
+                        setPendingChatMutation({
+                          type: 'send_message',
+                          spaceName: selectedGoogleSpace.name,
+                          spaceLabel: selectedGoogleSpace.displayName || selectedGoogleSpace.name,
+                          text: googleChatDraft.trim(),
+                        });
+                      }}
+                      className="p-3 bg-zinc-50 dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 flex items-center gap-2"
+                    >
+                      <input
+                        type="text"
+                        value={googleChatDraft}
+                        onChange={e => setGoogleChatDraft(e.target.value)}
+                        placeholder={`Message ${selectedGoogleSpace.displayName || 'Google Chat space'}...`}
+                        className="flex-1 px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm outline-none focus:border-emerald-500"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!googleChatDraft.trim()}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5"
+                      >
+                        <Send size={14} />
+                        <span>Send</span>
+                      </button>
+                    </form>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         ) : (
@@ -484,7 +1171,7 @@ export function Inbox() {
                   <div key={c.group!.id} className="p-4 flex items-center gap-4 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors group">
                     <Link to={link} className="flex items-center gap-4 flex-1 min-w-0">
                       <div className="relative">
-                        <img src={c.group!.avatarUrl} alt="" className="w-14 h-14 rounded-full object-cover" />
+                        <img src={c.group!.avatarUrl || undefined} alt="" className="w-14 h-14 rounded-full bg-zinc-200 dark:bg-zinc-800 object-cover" />
                         <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-pink-600 flex items-center justify-center text-white border-2 border-white dark:border-zinc-950">
                           <Users size={12} />
                         </div>
@@ -571,7 +1258,7 @@ export function Inbox() {
                 className="py-3 flex items-center justify-between cursor-pointer group"
               >
                 <div className="flex items-center gap-3">
-                  <img src={friend.avatarUrl} alt="" className="w-12 h-12 rounded-full" />
+                  <img src={friend.avatarUrl || undefined} alt="" className="w-12 h-12 rounded-full bg-zinc-200 dark:bg-zinc-800 object-cover" />
                   <div>
                     <p className="font-bold flex items-center gap-1">
                       {friend.username}
@@ -761,6 +1448,96 @@ export function Inbox() {
                 className="w-full py-4 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-bold rounded-2xl transition-all active:scale-95 mt-4"
               >
                 Refresh Check
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Explicit Confirmation Modal for Google Chat Mutating/Destructive Actions */}
+      {pendingChatMutation && (
+        <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 space-y-4 shadow-2xl">
+            <h3 className="text-lg font-bold text-zinc-900 dark:text-white">
+              {pendingChatMutation.type === 'delete_message'
+                ? 'Delete Google Chat Message?'
+                : pendingChatMutation.type === 'edit_message'
+                ? 'Update Google Chat Message?'
+                : pendingChatMutation.type === 'create_space'
+                ? 'Create Google Chat Space?'
+                : pendingChatMutation.type === 'add_reaction'
+                ? 'Add Google Chat Reaction?'
+                : 'Send Google Chat Message?'}
+            </h3>
+            <div className="text-sm text-zinc-600 dark:text-zinc-300 space-y-2">
+              {pendingChatMutation.type === 'create_space' && (
+                <p>
+                  Create a new Google Chat space named <strong>"{pendingChatMutation.displayName}"</strong>?
+                </p>
+              )}
+              {pendingChatMutation.type === 'send_message' && (
+                <>
+                  <p>
+                    Post this message to <strong>{pendingChatMutation.spaceLabel}</strong>?
+                  </p>
+                  <div className="p-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-xs break-words">
+                    "{pendingChatMutation.text}"
+                  </div>
+                </>
+              )}
+              {pendingChatMutation.type === 'edit_message' && (
+                <>
+                  <p>Update this message in Google Chat?</p>
+                  <div className="p-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-xs space-y-1 break-words">
+                    <p className="text-zinc-500">Original: "{pendingChatMutation.originalText}"</p>
+                    <p className="font-semibold">New: "{pendingChatMutation.newText}"</p>
+                  </div>
+                </>
+              )}
+              {pendingChatMutation.type === 'delete_message' && (
+                <>
+                  <p className="text-red-600 dark:text-red-400 font-medium">
+                    This will permanently delete the message from Google Chat. This action cannot be undone.
+                  </p>
+                  <div className="p-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-xs break-words">
+                    "{pendingChatMutation.previewText}"
+                  </div>
+                </>
+              )}
+              {pendingChatMutation.type === 'add_reaction' && (
+                <>
+                  <p>
+                    Add reaction <strong>{pendingChatMutation.emoji}</strong> to this Google Chat message?
+                  </p>
+                  <div className="p-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-xs break-words">
+                    "{pendingChatMutation.previewText}"
+                  </div>
+                </>
+              )}
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={executingChatMutation}
+                onClick={() => setPendingChatMutation(null)}
+                className="px-4 py-2 rounded-xl bg-zinc-200 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-bold hover:bg-zinc-300 dark:hover:bg-zinc-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={executingChatMutation}
+                onClick={handleConfirmChatMutation}
+                className={`px-4 py-2 rounded-xl text-white text-xs font-bold flex items-center gap-1.5 ${
+                  pendingChatMutation.type === 'delete_message'
+                    ? 'bg-red-600 hover:bg-red-500'
+                    : 'bg-emerald-600 hover:bg-emerald-500'
+                } disabled:opacity-60`}
+              >
+                {executingChatMutation && <Loader2 size={14} className="animate-spin" />}
+                <span>
+                  {pendingChatMutation.type === 'delete_message' ? 'Delete' : 'Confirm'}
+                </span>
               </button>
             </div>
           </div>

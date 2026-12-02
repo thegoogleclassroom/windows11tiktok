@@ -1180,11 +1180,13 @@ export const VideoItem: React.FC<{
               </>
             ) : isImageMedia ? (
               <div className="w-full h-full bg-black flex items-center justify-center relative select-none">
-                <img 
-                  src={video.videoUrl} 
-                  alt={video.description} 
-                  className={`max-w-full max-h-full object-contain ${video.filter || ''}`} 
-                />
+                {video.videoUrl ? (
+                  <img 
+                    src={video.videoUrl} 
+                    alt={video.description} 
+                    className={`max-w-full max-h-full object-contain ${video.filter || ''}`} 
+                  />
+                ) : null}
                 <div className="absolute top-4 left-4 bg-black/60 backdrop-blur-sm text-white px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 z-20">
                   <ImageIcon size={14} /> Photo
                 </div>
@@ -1566,7 +1568,7 @@ export const VideoItem: React.FC<{
               <div className="max-h-64 overflow-y-auto space-y-2">
                 {shareUsers.map(user => (
                   <button key={user.id} onClick={() => sendVideo(user)} className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 text-left">
-                    <img src={user.avatarUrl} alt="" className="w-10 h-10 rounded-full" />
+                    <img src={user.avatarUrl || undefined} alt="" className="w-10 h-10 rounded-full bg-zinc-200 dark:bg-zinc-800 object-cover" />
                     <span className="font-semibold">{user.username}</span>
                   </button>
                 ))}

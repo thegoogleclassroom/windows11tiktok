@@ -2,7 +2,7 @@ import { collection, doc, getDocs, setDoc, updateDoc, writeBatch, arrayUnion, ar
 import { db, auth, firebaseRestConfig } from './firebase';
 export { db, doc, updateDoc, getDoc };
 import { User, Video, Message, AppNotification, Report, Appeal, AuditLog, Comment, Story, FAQCategory, FAQPost, ForumEditRequest, GroupChat, UserStatus, GameData, WatchParty, Announcement, Call, VerificationRequest, AppSuggestion, SneakPeek, CentralProRequest, LiveStream, LiveRtcSignal } from '../types';
-import { toFirestoreValue, toFirestoreFields, fromFirestoreFields } from './utils';
+import { toFirestoreValue, toFirestoreFields, fromFirestoreFields, sendUpdateLogToGoogleChatHook, GoogleSpaceChangeEntry } from './utils';
 
 export const submitSuggestion = async (suggestion: AppSuggestion) => {
   try {
@@ -885,6 +885,20 @@ export const getUserByEmail = async (email: string): Promise<User | null> => {
 export const saveUsers = (users: User[]) => saveCollection('users', users);
 
 export const updateUser = async (userId: string, data: Partial<User>) => {
+  const prevUser = getCachedCollection<User>('users').find(u => u.id === userId);
+  const noisyKeys = new Set(['lastActive', 'lastActiveAction', 'listeningState', 'deviceIds']);
+  const meaningfulChanges: GoogleSpaceChangeEntry[] = [];
+  for (const [k, nextVal] of Object.entries(data || {})) {
+    if (noisyKeys.has(k)) continue;
+    const prevVal = prevUser ? (prevUser as any)[k] : undefined;
+    if (JSON.stringify(prevVal) !== JSON.stringify(nextVal)) {
+      meaningfulChanges.push({
+        field: k,
+        before: k === 'password' ? '(redacted)' : prevVal,
+        after: k === 'password' ? '(updated)' : nextVal,
+      });
+    }
+  }
   try {
     const cached = getCachedCollection<User>('users');
     if (cached.length > 0) {
@@ -896,6 +910,17 @@ export const updateUser = async (userId: string, data: Partial<User>) => {
     const docRef = doc(db, 'users', userId);
     const updateData = deepClean(data);
     await setDoc(docRef, updateData, { merge: true });
+    if (meaningfulChanges.length > 0) {
+      void sendUpdateLogToGoogleChatHook({
+        title: `User Updated (@${prevUser?.handle || userId})`,
+        category: 'Account Update',
+        action: 'update_user',
+        targetId: userId,
+        updatedBy: prevUser?.username || prevUser?.handle || userId,
+        summary: `Updated ${meaningfulChanges.length} field(s) on user ${prevUser?.handle || userId}.`,
+        changes: meaningfulChanges,
+      });
+    }
   } catch (err) {
     if (!handleWriteQuotaError(err, 'write')) {
       console.error("Error updating user:", userId, err);
@@ -2063,6 +2088,20 @@ export const addAuditLog = async (log: AuditLog) => {
     const cached = getCachedCollection<AuditLog>('audit_logs').filter(l => l.id !== log.id);
     setCachedCollection('audit_logs', [...cached, log], false);
   } catch {}
+  const adminUser = getCachedUserById(log.adminId);
+  void sendUpdateLogToGoogleChatHook({
+    title: `Audit Log: ${log.action}`,
+    category: 'Admin & Moderation Update',
+    action: log.action,
+    targetId: log.targetId,
+    updatedBy: adminUser ? `${adminUser.username} (@${adminUser.handle})` : log.adminId,
+    summary: log.details,
+    changes: [
+      `Action: ${log.action}`,
+      `Target ID: ${log.targetId}`,
+      `Details: ${log.details}`,
+    ],
+  });
   if (isQuotaBlocked()) return;
   try {
     const cleaned = deepClean(log);
@@ -2077,6 +2116,14 @@ export const deleteVideoFromDB = async (videoId: string) => {
   try {
     const docRef = doc(db, 'videos', videoId);
     await deleteDoc(docRef);
+    void sendUpdateLogToGoogleChatHook({
+      title: 'Video Deleted',
+      category: 'Content Update',
+      action: 'delete_video',
+      targetId: videoId,
+      summary: `Video ${videoId} was permanently deleted.`,
+      changes: [`[Deleted] Video ID: ${videoId}`],
+    });
   } catch (err) {
     console.error("Error deleting video:", err);
   }
@@ -2544,14 +2591,60 @@ export const getAppSettings = async (): Promise<GlobalAppSettings> => {
 };
 
 export const saveAppSettings = async (settings: Partial<GlobalAppSettings> & { useCache: boolean }) => {
+  const previous = getCachedAppSettings();
   const merged: GlobalAppSettings = {
-    ...getCachedAppSettings(),
+    ...previous,
     ...settings
   };
+
+  const settingChanges: GoogleSpaceChangeEntry[] = [];
+  const topKeys: (keyof GlobalAppSettings)[] = [
+    'useCache',
+    'youtubeApiKeyIndex',
+    'serverCrashed',
+    'gamesAppsCrashed',
+    'siteShutdownMode',
+    'siteShutdownPin',
+    'firebaseShutdownEnabled',
+  ];
+  for (const key of topKeys) {
+    if (previous[key] !== merged[key]) {
+      settingChanges.push({
+        field: String(key),
+        before: key === 'siteShutdownPin' ? (previous[key] ? '(set)' : '(empty)') : previous[key],
+        after: key === 'siteShutdownPin' ? (merged[key] ? '(updated)' : '(cleared)') : merged[key],
+      });
+    }
+  }
+  const prevParts = previous.firebaseDisabledParts || {};
+  const nextParts = merged.firebaseDisabledParts || {};
+  const allPartKeys = new Set([...Object.keys(prevParts), ...Object.keys(nextParts)]) as Set<FirebaseFeatureKey>;
+  for (const partKey of allPartKeys) {
+    if (Boolean(prevParts[partKey]) !== Boolean(nextParts[partKey])) {
+      settingChanges.push({
+        field: `firebaseDisabledParts.${partKey}`,
+        before: Boolean(prevParts[partKey]),
+        after: Boolean(nextParts[partKey]),
+      });
+    }
+  }
+
   setCachedAppSettings(merged);
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('ct-app-settings-updated', { detail: merged }));
   }
+
+  if (settingChanges.length > 0) {
+    void sendUpdateLogToGoogleChatHook({
+      title: 'Platform Settings Updated',
+      category: 'Site Settings',
+      action: 'save_app_settings',
+      targetId: 'app_settings/global',
+      summary: `Updated ${settingChanges.length} platform setting(s).`,
+      changes: settingChanges,
+    });
+  }
+
   if (isWriteQuotaBlocked()) return;
   try {
     const docRef = doc(db, 'app_settings', 'global');

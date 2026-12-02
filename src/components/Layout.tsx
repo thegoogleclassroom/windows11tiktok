@@ -5,7 +5,7 @@ import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { useAppStore } from '../store';
 import { AuthModal } from './AuthModal';
 import { MiniPlayer } from './MiniPlayer';
-import { saveReports, getMessages, getUsers, getSuggestedUsers, getUser, getCachedUserById, getNotifications, markNotificationAsRead, getFAQPosts, subscribeToNotifications, saveGameData, getGameData, subscribeToIncomingCalls, subscribeToMessages, updateUser, updateUserActivity, requestCentralProVerification, updateUserListeningState, subscribeToUserDoc, isQuotaBlocked, subscribeToLiveStreams, subscribeToAppSettings, GlobalAppSettings, isFirebasePartShutDown, FIREBASE_OUTAGE_MESSAGE } from '../lib/db';
+import { saveReports, getMessages, getUsers, getSuggestedUsers, getUser, getCachedUserById, getNotifications, markNotificationAsRead, getFAQPosts, subscribeToNotifications, saveGameData, getGameData, subscribeToIncomingCalls, subscribeToMessages, updateUser, updateUserActivity, requestCentralProVerification, updateUserListeningState, subscribeToUserDoc, isQuotaBlocked, subscribeToAppSettings, GlobalAppSettings, isFirebasePartShutDown, FIREBASE_OUTAGE_MESSAGE } from '../lib/db';
 import { playNotificationSound, isUserOnline } from '../lib/utils';
 import { TradientInfoModal } from './TradientInfoModal';
 import { HolographicBadge, CentralProBadge } from './UIPolish';
@@ -55,7 +55,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [showForumChooser, setShowForumChooser] = useState(false);
   const [showVerificationModal, setShowVerificationModal] = useState(false);
   const [showCentralProModal, setShowCentralProModal] = useState(false);
-  const [liveCount, setLiveCount] = useState(0);
   const [supportMessage, setSupportMessage] = useState('');
   const [supportType, setSupportType] = useState<'support' | 'bug' | null>(null);
   const [supportMediaUrl, setSupportMediaUrl] = useState('');
@@ -145,10 +144,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
     getSuggestedUsers(4).then(users => {
       setSuggestedUsers(users);
     }).catch(() => {});
-    const unsubLive = subscribeToLiveStreams(streams => {
-      setLiveCount(streams.length);
-    });
-    return () => unsubLive();
   }, []);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -685,7 +680,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { icon: Users, label: 'Following', path: '/?feed=following' },
     { icon: UserCheck, label: 'Friends', path: '/?feed=friends' },
     { icon: Compass, label: 'Explore', path: '/explore' },
-    { icon: LiveBroadcastIcon, label: 'LIVE', path: '/live', badge: 'LIVE' },
     { icon: MessageSquare, label: 'Messages', path: '/messages' },
     { icon: User, label: 'Profile', path: currentUser ? `/profile/${currentUser.handle}` : '#' },
     { icon: HelpCircle, label: 'Forum', path: '/forum' },
@@ -868,9 +862,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 className="flex items-center gap-2 cursor-pointer p-1 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors"
               >
                 <img 
-                  src={currentUser.avatarUrl} 
+                  src={currentUser.avatarUrl || undefined} 
                   alt={currentUser.username} 
-                  className="w-8 h-8 rounded-full object-cover border border-zinc-300 dark:border-zinc-700" 
+                  className="w-8 h-8 rounded-full bg-zinc-200 dark:bg-zinc-800 object-cover border border-zinc-300 dark:border-zinc-700" 
                 />
                 {currentUser.isCentralPro && <CentralProBadge />}
               </div>
@@ -911,11 +905,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   >
                     <item.icon className={`transition-all ${isActive ? 'fill-current scale-105 text-[#FE2C55]' : 'group-hover:scale-105'}`} size={22} strokeWidth={isActive ? 2.5 : 2} />
                     <span className="text-base tracking-tight">{item.label}</span>
-                    {item.badge === 'LIVE' && (
-                      <span className="ml-auto bg-[#FE2C55] text-white text-[10px] font-black px-1.5 py-0.5 rounded tracking-wider shadow-[0_0_8px_rgba(254,44,85,0.6)] animate-pulse">
-                        {liveCount > 0 ? `${liveCount} LIVE` : 'LIVE'}
-                      </span>
-                    )}
                     {isMessages && unreadCount > 0 && (
                       <span className="ml-auto bg-[#FE2C55] text-white text-[10px] font-black px-2 py-0.5 rounded-full animate-bounce">
                         {unreadCount}
@@ -943,7 +932,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                       className="flex items-center gap-2.5 px-3 py-1.5 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors group"
                     >
                       <div className="relative shrink-0">
-                        <img src={u.avatarUrl} alt="" className="w-7 h-7 rounded-full object-cover" />
+                        <img src={u.avatarUrl || undefined} alt="" className="w-7 h-7 rounded-full bg-zinc-200 dark:bg-zinc-800 object-cover" />
                         {isUserOnline(u) && u.showActivityStatus !== false && !u.isGhostMode && (
                           <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-zinc-950" title="Online now" />
                         )}
@@ -978,7 +967,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   onClick={() => navigate(`/profile/${currentUser.handle}`)}
                   className="flex items-center gap-3 p-2 rounded-2xl hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer border border-zinc-200/60 dark:border-zinc-800/60 bg-zinc-50/50 dark:bg-zinc-900/50"
                 >
-                  <img src={currentUser.avatarUrl} alt={currentUser.username} className="w-10 h-10 rounded-xl object-cover border border-zinc-200 dark:border-zinc-800 shadow-sm" />
+                  <img src={currentUser.avatarUrl || undefined} alt={currentUser.username} className="w-10 h-10 rounded-xl bg-zinc-200 dark:bg-zinc-800 object-cover border border-zinc-200 dark:border-zinc-800 shadow-sm" />
                   <div className="flex-1 min-w-0">
                     <p className="font-bold text-sm truncate flex items-center gap-1">
                       <span className={currentUser.displayNameFont || ''}>{currentUser.username}</span>
@@ -1120,7 +1109,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           className="fixed top-6 left-1/2 -translate-x-1/2 z-[1000] flex items-center gap-4 rounded-2xl bg-white dark:bg-zinc-900 border border-pink-200 dark:border-pink-800 px-5 py-4 shadow-[0_20px_50px_rgba(0,0,0,0.3)] animate-in slide-in-from-top-10 transition-transform hover:scale-105 active:scale-95"
         >
           <div className="relative">
-            <img src={messageToast.avatarUrl} alt="" className="w-12 h-12 rounded-full border-2 border-pink-500" />
+            <img src={messageToast.avatarUrl || undefined} alt="" className="w-12 h-12 rounded-full bg-zinc-200 dark:bg-zinc-800 border-2 border-pink-500 object-cover" />
             <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-pink-600 rounded-full border-2 border-white dark:border-zinc-900" />
           </div>
           <div className="text-left">
@@ -1233,13 +1222,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <Compass size={26} className={location.pathname === '/explore' ? 'text-pink-600 fill-current drop-shadow-[0_0_8px_rgba(236,72,153,0.5)]' : 'text-zinc-500'} />
             {location.pathname === '/explore' && <motion.div layoutId="mob-nav" className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-pink-600 rounded-full" />}
           </Link>
-          <Link to="/live" onClick={(e) => handleNavClick(e, '/live')} className="p-2.5 relative">
-            <LiveBroadcastIcon size={24} className={location.pathname.startsWith('/live') ? 'text-[#FE2C55]' : 'text-zinc-500'} />
-            {liveCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#FE2C55] animate-ping" />
-            )}
-            {location.pathname.startsWith('/live') && <motion.div layoutId="mob-nav" className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-[#FE2C55] rounded-full" />}
-          </Link>
           <Link to="/upload" onClick={(e) => handleNavClick(e, '/upload')} className="p-1 transform hover:scale-110 active:scale-95 transition-transform">
             <div className="w-12 h-8 rounded-xl bg-gradient-to-br from-cyan-400 via-pink-500 to-purple-600 p-[2px] shadow-lg shadow-pink-500/20">
               <div className="w-full h-full bg-black dark:bg-zinc-900 rounded-[10px] flex items-center justify-center">
@@ -1262,7 +1244,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </Link>
           <Link to={currentUser ? `/profile/${currentUser.handle}` : '#'} onClick={(e) => handleNavClick(e, currentUser ? `/profile/${currentUser.handle}` : '#')} className="p-2.5 relative">
             {currentUser ? (
-              <img src={currentUser.avatarUrl} className={`w-8 h-8 rounded-full border-2 transition-all ${location.pathname.includes('/profile') ? 'border-pink-600 scale-110 shadow-[0_0_10px_rgba(236,72,153,0.4)]' : 'border-zinc-300 dark:border-zinc-700'}`} alt="" />
+              <img src={currentUser.avatarUrl || undefined} className={`w-8 h-8 rounded-full bg-zinc-200 dark:bg-zinc-800 object-cover border-2 transition-all ${location.pathname.includes('/profile') ? 'border-pink-600 scale-110 shadow-[0_0_10px_rgba(236,72,153,0.4)]' : 'border-zinc-300 dark:border-zinc-700'}`} alt="" />
             ) : (
               <User size={26} className="text-zinc-500" />
             )}

@@ -210,6 +210,52 @@ export function buildGoogleSpaceWebhookPayload(opts: {
   };
 }
 
+export type GoogleSpaceChangeEntry =
+  | string
+  | {
+      field: string;
+      before?: unknown;
+      after?: unknown;
+    };
+
+export async function sendUpdateLogToGoogleChatHook(opts: {
+  title: string;
+  category?: string;
+  action?: string;
+  targetId?: string;
+  updatedBy?: string;
+  summary: string;
+  changes?: GoogleSpaceChangeEntry[];
+  threadKey?: string;
+  pageUrl?: string;
+}): Promise<void> {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+  // Static GitHub Pages has no Express /api server; GitHub Actions deploy.yml handles repo updates there.
+  if (window.location.hostname.endsWith('github.io')) return;
+
+  try {
+    await fetch('/api/google-space-webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({
+        title: opts.title,
+        category: opts.category || 'Update Log',
+        action: opts.action,
+        targetId: opts.targetId,
+        updatedBy: opts.updatedBy || 'System',
+        summary: opts.summary,
+        changes: opts.changes || [],
+        threadKey: opts.threadKey,
+        pageUrl: opts.pageUrl || window.location.origin,
+        silent: true,
+      }),
+    });
+  } catch {
+    // Never interrupt app actions if webhook delivery is offline/unavailable
+  }
+}
+
 export function toFirestoreValue(val: unknown): Record<string, any> {
   if (val === null || val === undefined) {
     return { nullValue: null };

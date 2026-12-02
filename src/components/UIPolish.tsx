@@ -88,7 +88,7 @@ export const ProfileHoverCard: React.FC<{ user: any }> = ({ user }) => {
   return (
     <div className="absolute bottom-full left-0 mb-4 w-64 bg-black/85 backdrop-blur-xl border border-white/20 rounded-2xl p-4 shadow-2xl opacity-0 group-hover/user:opacity-100 transition-opacity pointer-events-none z-50">
       <div className="flex items-center gap-3 mb-3">
-        <img src={user?.avatarUrl} className="w-12 h-12 rounded-full border border-white/20 object-cover" alt="" />
+        <img src={user?.avatarUrl || undefined} className="w-12 h-12 rounded-full bg-zinc-800 border border-white/20 object-cover" alt="" />
         <div>
           <h4 className="text-white font-bold text-sm">@{user?.handle}</h4>
           <p className="text-white/60 text-[10px]">{user?.followers?.length || 0} Followers • {user?.following?.length || 0} Following</p>
@@ -157,7 +157,7 @@ export const AmbientGlow: React.FC<{ children: React.ReactNode, src?: string, ty
       {/* Dynamic Glow Layer (uses lightweight gradient/image only — never blurred <video> frames which cause green GPU flicker) */}
       {!isLow && (
         <div className="absolute inset-0 z-0 opacity-45 pointer-events-none transition-opacity duration-700 bg-gradient-to-br from-pink-950/50 via-zinc-950 to-indigo-950/50">
-          {src && type === 'image' && (
+          {src && src.trim() !== '' && type === 'image' && (
             <img src={src} className="w-full h-full object-cover blur-2xl scale-105 opacity-70" alt="" />
           )}
         </div>

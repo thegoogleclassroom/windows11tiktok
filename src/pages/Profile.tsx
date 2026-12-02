@@ -621,10 +621,12 @@ export function Profile() {
                   <div key={video.id} className={`aspect-[3/4] relative bg-black group cursor-pointer overflow-hidden m-1 ${getThemeFrameClass(profileUser?.themeStyle)}`}>
                   <div onClick={() => setSelectedVideo(video)} className="w-full h-full">
                     {isImage ? (
-                      <img src={video.videoUrl} alt={video.description} className="w-full h-full object-cover" />
-                    ) : (
+                      video.videoUrl ? (
+                        <img src={video.videoUrl} alt={video.description} className="w-full h-full object-cover" />
+                      ) : null
+                    ) : video.videoUrl ? (
                       <video src={video.videoUrl} className={`w-full h-full object-cover ${video.filter || ''} ${video.isRemoved ? 'grayscale opacity-50' : ''}`} />
-                    )}
+                    ) : null}
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors" />
                     
                     {/* Media Type & Privacy Badges */}
@@ -796,7 +798,7 @@ export function Profile() {
           <div className="w-full h-full max-w-[500px] relative bg-zinc-950 flex items-center justify-center">
             {selectedVideo.mediaType === 'image' ? (
               <div className="relative w-full h-full flex items-center justify-center bg-zinc-950">
-                <img src={selectedVideo.videoUrl} alt="" className="max-w-full max-h-full object-contain" />
+                <img src={selectedVideo.videoUrl || undefined} alt="" className="max-w-full max-h-full object-contain" />
                 <div className="absolute bottom-6 left-4 right-4 text-white z-10">
                   <p className="font-bold text-base mb-1">@{profileUser.handle}</p>
                   <p className="text-sm">{selectedVideo.description}</p>

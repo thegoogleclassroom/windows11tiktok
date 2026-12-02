@@ -1374,18 +1374,81 @@ export function Admin() {
           {activeTab === 'logs' && isOwner && (
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4 mb-4 flex-wrap">
-                <h2 className="text-xl font-bold">Audit Logs</h2>
-                <div className="relative">
-                  <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
-                  <input 
-                    type="text" 
-                    value={logSearch}
-                    onChange={(e) => setLogSearch(e.target.value)}
-                    placeholder="Search logs..." 
-                    className="pl-10 pr-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent focus:outline-none focus:border-pink-500 text-sm"
-                  />
+                <div>
+                  <h2 className="text-xl font-bold">Audit &amp; Update Logs</h2>
+                  <p className="text-xs text-zinc-500 mt-0.5">
+                    New audit actions automatically log to your Google Chat webhook when hosted on the server, and every repository change logs via GitHub Actions on deploy.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    disabled={filteredLogs.length === 0 || spaceWebhookSending}
+                    onClick={async () => {
+                      setSpaceWebhookSending(true);
+                      setSpaceWebhookStatus(null);
+                      try {
+                        const changes = filteredLogs.map((l) => {
+                          const actor = users.find((u) => u.id === l.adminId);
+                          const timeStr = new Date(l.timestamp).toLocaleString();
+                          return `[${timeStr}] @${actor?.handle || l.adminId} (${l.action} -> ${l.targetId}): ${l.details}`;
+                        });
+                        const res = await fetch('/api/google-space-webhook', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            title: `CentralTok Audit & Update Logs (${changes.length} entries)`,
+                            category: 'Audit & Update Logs',
+                            action: 'export_audit_logs',
+                            updatedBy: currentUser?.username || 'Owner',
+                            summary: `Exported ${changes.length} audit/update log entry(s) from Moderation Panel.`,
+                            changes,
+                            pageUrl: 'https://thegoogleclassroom.github.io/windows11tiktok/',
+                          }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                          setSpaceWebhookStatus({
+                            type: 'error',
+                            message: data?.error || `Webhook failed (${res.status}).`,
+                          });
+                        } else {
+                          setSpaceWebhookStatus({
+                            type: 'success',
+                            message: `Sent ${changes.length} update log(s) to Google Space: CentralTok Developers.!`,
+                          });
+                        }
+                      } catch {
+                        setSpaceWebhookStatus({
+                          type: 'error',
+                          message: 'Server webhook route unavailable in static hosting—GitHub Actions deploy.yml dispatches every repo change automatically.',
+                        });
+                      } finally {
+                        setSpaceWebhookSending(false);
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    {spaceWebhookSending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                    <span>Send Logs to Google Chat Hook</span>
+                  </button>
+                  <div className="relative">
+                    <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+                    <input 
+                      type="text" 
+                      value={logSearch}
+                      onChange={(e) => setLogSearch(e.target.value)}
+                      placeholder="Search logs..." 
+                      className="pl-10 pr-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-transparent focus:outline-none focus:border-pink-500 text-sm"
+                    />
+                  </div>
                 </div>
               </div>
+              {spaceWebhookStatus && (
+                <p className={`text-xs font-semibold ${spaceWebhookStatus.type === 'success' ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  {spaceWebhookStatus.message}
+                </p>
+              )}
               <div className="space-y-2">
                 {filteredLogs.map(log => {
                   const admin = users.find(u => u.id === log.adminId);
@@ -2626,9 +2689,9 @@ export function Admin() {
                     </div>
                     <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-4 space-y-1.5">
                       <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Step 3 • Auto Dispatch</p>
-                      <p className="font-bold text-white">What Gets Sent</p>
+                      <p className="font-bold text-white">What Gets Sent (Every Change)</p>
                       <p className="text-zinc-400 leading-relaxed">
-                        Whenever <span className="font-mono text-zinc-200">main</span> deploys to GitHub Pages, the workflow posts the author, commit log, list of added/updated/removed files, and links to Open Live Site &amp; View Commit.
+                        Whenever <span className="font-mono text-zinc-200">main</span> deploys, <span className="font-mono text-zinc-200">deploy.yml</span> posts every commit, every changed file with <span className="font-mono text-emerald-300">+/-</span> stats, and full per-file diffs (threaded so nothing is cut off) to your Google Chat hook — plus every live admin, settings, forum, and sneak-peek update when hosted with the server.
                       </p>
                     </div>
                   </div>
