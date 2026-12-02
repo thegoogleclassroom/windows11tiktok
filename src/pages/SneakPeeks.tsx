@@ -368,6 +368,12 @@ export function SneakPeeks() {
         `Status: ${newPeek.status} (${newPeek.progressPercentage}%)`,
         `Target Version: ${newPeek.targetVersion}`,
       ],
+      audience: 'both',
+      publicTitle: `New Sneak Peek: ${newPeek.title}`,
+      publicItems: [
+        `Shared a preview for upcoming feature "${newPeek.title}" (planned for ${newPeek.targetVersion}).`,
+        newPeek.content.slice(0, 600),
+      ],
     });
 
     // Reset Form
@@ -442,6 +448,12 @@ export function SneakPeeks() {
         updatedBy: currentUser ? `${currentUser.username} (@${currentUser.handle})` : 'Staff',
         summary: updatedTarget.content,
         changes: editChanges.length ? editChanges : ['[Modified] Sneak peek details updated'],
+        audience: 'both',
+        publicTitle: `Sneak Peek Updated: ${updatedTarget.title}`,
+        publicItems: [
+          `Updated sneak peek "${updatedTarget.title}" (${updatedTarget.progressPercentage}% complete, target: ${updatedTarget.targetVersion}).`,
+          updatedTarget.content.slice(0, 600),
+        ],
       });
     }
     setShowEditModal(false);

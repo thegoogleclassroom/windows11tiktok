@@ -2635,6 +2635,36 @@ export const saveAppSettings = async (settings: Partial<GlobalAppSettings> & { u
   }
 
   if (settingChanges.length > 0) {
+    const publicStatusItems: string[] = [];
+    if (previous.siteShutdownMode !== merged.siteShutdownMode) {
+      publicStatusItems.push(
+        merged.siteShutdownMode
+          ? 'CentralTok is temporarily closed for scheduled maintenance.'
+          : 'CentralTok maintenance is finished and the site is back online!'
+      );
+    }
+    if (previous.gamesAppsCrashed !== merged.gamesAppsCrashed) {
+      publicStatusItems.push(
+        merged.gamesAppsCrashed
+          ? 'Games & Apps are temporarily unavailable while we fix an issue.'
+          : 'Games & Apps are back online and ready to play!'
+      );
+    }
+    if (previous.serverCrashed !== merged.serverCrashed) {
+      publicStatusItems.push(
+        merged.serverCrashed
+          ? 'Some CentralTok services are experiencing temporary downtime.'
+          : 'All CentralTok services are restored and running normally!'
+      );
+    }
+    if (previous.firebaseShutdownEnabled !== merged.firebaseShutdownEnabled) {
+      publicStatusItems.push(
+        merged.firebaseShutdownEnabled
+          ? 'Live cloud features are temporarily paused for maintenance.'
+          : 'Live cloud features are back up and running!'
+      );
+    }
+
     void sendUpdateLogToGoogleChatHook({
       title: 'Platform Settings Updated',
       category: 'Site Settings',
@@ -2642,6 +2672,9 @@ export const saveAppSettings = async (settings: Partial<GlobalAppSettings> & { u
       targetId: 'app_settings/global',
       summary: `Updated ${settingChanges.length} platform setting(s).`,
       changes: settingChanges,
+      audience: publicStatusItems.length > 0 ? 'both' : 'dev',
+      publicTitle: 'CentralTok Service Status Update',
+      publicItems: publicStatusItems,
     });
   }
 

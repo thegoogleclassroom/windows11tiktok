@@ -42,37 +42,78 @@ async function startServer() {
     res.json({ status: "ok" });
   });
 
+  const OWNER_NAME = "Darden Network";
+
+  app.get("/api/google-space-webhook/status", (req, res) => {
+    const publicConfigured = Boolean((process.env.GOOGLE_CHAT_PUBLIC_WEBHOOK_URL || "").trim());
+    const devConfigured = Boolean((process.env.GOOGLE_CHAT_DEV_WEBHOOK_URL || process.env.GOOGLE_CHAT_WEBHOOK_URL || "").trim());
+    res.json({
+      owner: OWNER_NAME,
+      publicConfigured,
+      devConfigured,
+      publicSpaceName: "CentralTok Updates",
+      devSpaceName: "CentralTok Dev - Updates",
+    });
+  });
+
   app.post("/api/google-space-webhook", async (req, res) => {
     try {
       const {
         title = "CentralTok Site Updated",
         summary = "Site update pushed cleanly.",
-        updatedBy = "CentralTok Owner",
+        updatedBy = OWNER_NAME,
         pageUrl = "https://thegoogleclassroom.github.io/windows11tiktok/",
         category = "Update Log",
         action,
         targetId,
         changes = [],
+        audience = "dev",
+        publicTitle,
+        publicSummary,
+        publicItems = [],
         threadKey,
         silent = false
       } = req.body || {};
 
-      const webhookUrl = (process.env.GOOGLE_CHAT_WEBHOOK_URL || "").trim();
-      if (!webhookUrl) {
+      const resolvedAudience: "dev" | "public" | "both" =
+        audience === "public" || audience === "both" ? audience : "dev";
+
+      const devWebhookUrl = (
+        process.env.GOOGLE_CHAT_DEV_WEBHOOK_URL ||
+        process.env.GOOGLE_CHAT_WEBHOOK_URL ||
+        ""
+      ).trim();
+      const publicWebhookUrl = (process.env.GOOGLE_CHAT_PUBLIC_WEBHOOK_URL || "").trim();
+
+      const wantDev = resolvedAudience === "dev" || resolvedAudience === "both";
+      const wantPublic = resolvedAudience === "public" || resolvedAudience === "both";
+
+      const targetHooks: Array<{ kind: "dev" | "public"; url: string; spaceName: string }> = [];
+      if (wantDev && devWebhookUrl) {
+        targetHooks.push({ kind: "dev", url: devWebhookUrl, spaceName: "CentralTok Dev - Updates" });
+      }
+      if (wantPublic && publicWebhookUrl) {
+        targetHooks.push({ kind: "public", url: publicWebhookUrl, spaceName: "CentralTok Updates" });
+      }
+
+      if (targetHooks.length === 0) {
         if (silent) {
           return res.status(200).json({ ok: false, skipped: true });
         }
         return res.status(503).json({
-          error: "GOOGLE_CHAT_WEBHOOK_URL is not configured in server secrets or GitHub Actions secrets."
+          error: wantPublic && !publicWebhookUrl && !wantDev
+            ? "GOOGLE_CHAT_PUBLIC_WEBHOOK_URL is not configured in server secrets or GitHub Actions secrets."
+            : "GOOGLE_CHAT_DEV_WEBHOOK_URL / GOOGLE_CHAT_PUBLIC_WEBHOOK_URL is not configured in server secrets or GitHub Actions secrets."
         });
       }
 
-      const parsedUrl = new URL(webhookUrl);
-      if (parsedUrl.protocol !== "https:" || parsedUrl.hostname !== "chat.googleapis.com") {
-        return res.status(400).json({ error: "Invalid Google Chat webhook URL configured." });
+      for (const target of targetHooks) {
+        const parsed = new URL(target.url);
+        if (parsed.protocol !== "https:" || parsed.hostname !== "chat.googleapis.com") {
+          return res.status(400).json({ error: `Invalid Google Chat webhook URL configured for ${target.spaceName}.` });
+        }
       }
 
-      parsedUrl.searchParams.set("messageReplyOption", "REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD");
       const resolvedThreadKey = String(threadKey || `ct-update-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
 
       const escapeHtml = (value: unknown) =>
@@ -101,150 +142,311 @@ async function startServer() {
             .filter(Boolean)
         : [];
 
+      const sanitizeUserFacingText = (input: unknown): string => {
+        let text = String(input ?? "").trim();
+        if (!text) return "";
+        // Strip file paths, extensions, commit hashes, raw IDs, and line +/- counters for non-admin clarity
+        text = text
+          .replace(/`[^`]+`/g, "")
+          .replace(/\b(?:src|public|scripts|tests|\.github)\/[^\s),;]+/gi, "")
+          .replace(/\b[\w.-]+\.(?:tsx?|jsx?|html|css|scss|json|ya?ml|mjs|cjs|md)\b/gi, "")
+          .replace(/\(\s*[+-]\d+\s*\/\s*-\d+\s*(?:,?\s*[^)]*)?\)/g, "")
+          .replace(/\b[0-9a-f]{7,40}\b/g, "")
+          .replace(/\[(Added|Modified|Deleted|Renamed)\]\s*/gi, "")
+          .replace(/^\s*(?:feat|fix|chore|refactor|style|docs|build|ci)(?:\([^)]*\))?:\s*/i, "")
+          .replace(/\s{2,}/g, " ")
+          .trim();
+        return text;
+      };
+
+      const buildOrderedPublicList = (): string[] => {
+        const rawList: string[] = Array.isArray(publicItems) && publicItems.length > 0
+          ? publicItems.map((item: any) => sanitizeUserFacingText(item)).filter(Boolean)
+          : [];
+
+        if (rawList.length === 0 && publicSummary) {
+          const splitLines = String(publicSummary)
+            .split(/\n+/)
+            .map((line) => line.replace(/^\s*(?:\d+[.)]|[-•*])\s*/, ""))
+            .map(sanitizeUserFacingText)
+            .filter(Boolean);
+          rawList.push(...splitLines);
+        }
+
+        if (rawList.length === 0 && summary) {
+          const splitLines = String(summary)
+            .split(/\n+/)
+            .map((line) => line.replace(/^\s*(?:\d+[.)]|[-•*])\s*/, ""))
+            .map(sanitizeUserFacingText)
+            .filter(Boolean);
+          rawList.push(...splitLines);
+        }
+
+        if (rawList.length === 0) {
+          const fallback = sanitizeUserFacingText(publicTitle || title) || "New updates and improvements are now live on CentralTok.";
+          rawList.push(fallback);
+        }
+
+        return rawList.map((line, index) => {
+          const clean = line.replace(/^\s*\d+[.)]\s*/, "").trim();
+          return `${index + 1}. ${clean}`;
+        });
+      };
+
       const summaryStr = String(summary || "");
       const titleStr = String(title || "CentralTok Site Updated").slice(0, 120);
-      const actorStr = String(updatedBy || "CentralTok Owner").slice(0, 60);
+      const actorStr = String(updatedBy || OWNER_NAME).slice(0, 60);
       const categoryStr = String(category || "Update Log").slice(0, 60);
       const actionMeta = [action ? `Action: ${action}` : "", targetId ? `Target: ${targetId}` : ""].filter(Boolean).join(" • ");
+      const deliverySpaces: string[] = [];
 
-      const changesPreview = normalizedChanges.slice(0, 12).join("\n") +
-        (normalizedChanges.length > 12 ? `\n...and ${normalizedChanges.length - 12} more change(s) below` : "");
+      const postToEndpoint = async (baseUrl: string, thread: string, bodyObj: any) => {
+        const endpoint = new URL(baseUrl);
+        endpoint.searchParams.set("messageReplyOption", "REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD");
+        return fetch(endpoint.toString(), {
+          method: "POST",
+          headers: { "Content-Type": "application/json; charset=UTF-8" },
+          body: JSON.stringify({ ...bodyObj, thread: { threadKey: thread } }),
+        });
+      };
 
-      const sections: any[] = [
-        {
-          header: "Update Summary",
+      // 1. Developer Space (CentralTok Dev - Updates)
+      const devTarget = targetHooks.find((t) => t.kind === "dev");
+      if (devTarget) {
+        const changesPreview = normalizedChanges.slice(0, 12).join("\n") +
+          (normalizedChanges.length > 12 ? `\n...and ${normalizedChanges.length - 12} more change(s) below` : "");
+
+        const devSections: any[] = [
+          {
+            header: "Update Summary",
+            widgets: [
+              {
+                decoratedText: {
+                  topLabel: "Owner",
+                  text: OWNER_NAME
+                }
+              },
+              {
+                decoratedText: {
+                  topLabel: "Category",
+                  text: escapeHtml(categoryStr)
+                }
+              },
+              {
+                decoratedText: {
+                  topLabel: "Changed By",
+                  text: escapeHtml(actorStr)
+                }
+              },
+              ...(actionMeta
+                ? [
+                    {
+                      decoratedText: {
+                        topLabel: "Event",
+                        text: escapeHtml(actionMeta)
+                      }
+                    }
+                  ]
+                : []),
+              {
+                textParagraph: {
+                  text: escapeHtml(summaryStr.slice(0, 1200)).replace(/\n/g, "<br>")
+                }
+              }
+            ]
+          }
+        ];
+
+        if (changesPreview) {
+          devSections.push({
+            header: `Changes (${normalizedChanges.length})`,
+            widgets: [
+              {
+                textParagraph: {
+                  text: `<code>${escapeHtml(changesPreview).replace(/\n/g, "<br>")}</code>`
+                }
+              }
+            ]
+          });
+        }
+
+        devSections.push({
           widgets: [
             {
-              decoratedText: {
-                topLabel: "Category",
-                text: escapeHtml(categoryStr)
-              }
-            },
-            {
-              decoratedText: {
-                topLabel: "Changed By",
-                text: escapeHtml(actorStr)
-              }
-            },
-            ...(actionMeta
-              ? [
+              buttonList: {
+                buttons: [
                   {
-                    decoratedText: {
-                      topLabel: "Event",
-                      text: escapeHtml(actionMeta)
-                    }
+                    text: "Open Live Site",
+                    onClick: { openLink: { url: safePageUrl } }
                   }
                 ]
-              : []),
-            {
-              textParagraph: {
-                text: escapeHtml(summaryStr.slice(0, 1200)).replace(/\n/g, "<br>")
-              }
-            }
-          ]
-        }
-      ];
-
-      if (changesPreview) {
-        sections.push({
-          header: `Changes (${normalizedChanges.length})`,
-          widgets: [
-            {
-              textParagraph: {
-                text: `<code>${escapeHtml(changesPreview).replace(/\n/g, "<br>")}</code>`
               }
             }
           ]
         });
-      }
 
-      sections.push({
-        widgets: [
-          {
-            buttonList: {
-              buttons: [
-                {
-                  text: "Open Live Site",
-                  onClick: { openLink: { url: safePageUrl } }
-                }
-              ]
+        const devPrimaryPayload = {
+          text: `📝 *${titleStr}* [${categoryStr}] | Owner: ${OWNER_NAME} — ${actorStr}\n${summaryStr.slice(0, 400)}${normalizedChanges.length ? `\nChanges: ${normalizedChanges.length}` : ""}`,
+          cardsV2: [
+            {
+              cardId: `dev-space-update-${Date.now()}`,
+              card: {
+                header: {
+                  title: titleStr,
+                  subtitle: `CentralTok Dev - Updates • Owner: ${OWNER_NAME}`,
+                  imageUrl: "https://github.githubassets.com/favicons/favicon.png",
+                  imageType: "CIRCLE"
+                },
+                sections: devSections
+              }
+            }
+          ]
+        };
+
+        const devUpstream = await postToEndpoint(devTarget.url, `${resolvedThreadKey}-dev`, devPrimaryPayload);
+        if (!devUpstream.ok) {
+          const errText = await devUpstream.text();
+          return res.status(devUpstream.status).json({ error: errText || "CentralTok Dev - Updates webhook rejected payload." });
+        }
+
+        const fullChangesText = normalizedChanges.join("\n");
+        const shouldSendDetailedThread = normalizedChanges.length > 12 || fullChangesText.length > 1000 || summaryStr.length > 1200;
+        if (shouldSendDetailedThread) {
+          const extraBody = [
+            summaryStr.length > 1200 ? summaryStr : "",
+            fullChangesText ? `All Changes (${normalizedChanges.length}):\n${fullChangesText}` : ""
+          ]
+            .filter(Boolean)
+            .join("\n\n");
+
+          const lines = extraBody.split("\n");
+          const chunks: string[] = [];
+          let cur: string[] = [];
+          let curLen = 0;
+          for (const rawLine of lines) {
+            const line = rawLine.length > 3200 ? rawLine.slice(0, 3197) + "..." : rawLine;
+            if (cur.length > 0 && curLen + line.length + 1 > 3300) {
+              chunks.push(cur.join("\n"));
+              cur = [line];
+              curLen = line.length;
+            } else {
+              cur.push(line);
+              curLen += line.length + 1;
             }
           }
-        ]
-      });
+          if (cur.length > 0) chunks.push(cur.join("\n"));
 
-      const primaryPayload = {
-        text: `📝 *${titleStr}* [${categoryStr}] — ${actorStr}\n${summaryStr.slice(0, 400)}${normalizedChanges.length ? `\nChanges: ${normalizedChanges.length}` : ""}`,
-        thread: { threadKey: resolvedThreadKey },
-        cardsV2: [
-          {
-            cardId: `space-update-${Date.now()}`,
-            card: {
-              header: {
-                title: titleStr,
-                subtitle: "Google Space: CentralTok Developers.",
-                imageUrl: "https://github.githubassets.com/favicons/favicon.png",
-                imageType: "CIRCLE"
-              },
-              sections
+          for (let i = 0; i < chunks.length; i++) {
+            const prefix = chunks.length > 1
+              ? `📋 *Full Change Details (${i + 1}/${chunks.length})* | Owner: ${OWNER_NAME}:\n`
+              : `📋 *Full Change Details* | Owner: ${OWNER_NAME}:\n`;
+            await postToEndpoint(devTarget.url, `${resolvedThreadKey}-dev`, {
+              text: `${prefix}${chunks[i]}`
+            });
+          }
+        }
+        deliverySpaces.push(devTarget.spaceName);
+      }
+
+      // 2. Public / Non-Admin Space (CentralTok Updates)
+      const publicTarget = targetHooks.find((t) => t.kind === "public");
+      if (publicTarget) {
+        const cleanTitle = (sanitizeUserFacingText(publicTitle || titleStr) || "CentralTok Update").slice(0, 120);
+        const orderedItems = buildOrderedPublicList();
+        const orderedText = orderedItems.join("\n");
+        const previewItems = orderedItems.slice(0, 12).join("\n") +
+          (orderedItems.length > 12 ? `\n...plus ${orderedItems.length - 12} more update(s) below` : "");
+
+        const publicPayload = {
+          text: `📢 *${cleanTitle}*\nOwner: ${OWNER_NAME}\n\n${orderedItems.slice(0, 10).join("\n")}\n\nOpen site: ${safePageUrl}`,
+          cardsV2: [
+            {
+              cardId: `public-space-update-${Date.now()}`,
+              card: {
+                header: {
+                  title: cleanTitle,
+                  subtitle: `CentralTok Updates • Owner: ${OWNER_NAME}`,
+                  imageUrl: "https://github.githubassets.com/favicons/favicon.png",
+                  imageType: "CIRCLE"
+                },
+                sections: [
+                  {
+                    header: "What Changed (In Order)",
+                    widgets: [
+                      {
+                        decoratedText: {
+                          topLabel: "Owner",
+                          text: OWNER_NAME
+                        }
+                      },
+                      {
+                        textParagraph: {
+                          text: escapeHtml(previewItems).replace(/\n/g, "<br>")
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    widgets: [
+                      {
+                        buttonList: {
+                          buttons: [
+                            {
+                              text: "Open CentralTok",
+                              onClick: { openLink: { url: safePageUrl } }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        };
+
+        const publicUpstream = await postToEndpoint(publicTarget.url, `${resolvedThreadKey}-public`, publicPayload);
+        if (!publicUpstream.ok) {
+          const errText = await publicUpstream.text();
+          return res.status(publicUpstream.status).json({ error: errText || "CentralTok Updates webhook rejected payload." });
+        }
+
+        if (orderedItems.length > 12 || orderedText.length > 1200) {
+          const lines = orderedItems;
+          const chunks: string[] = [];
+          let cur: string[] = [];
+          let curLen = 0;
+          for (const itemLine of lines) {
+            if (cur.length > 0 && curLen + itemLine.length + 1 > 3200) {
+              chunks.push(cur.join("\n"));
+              cur = [itemLine];
+              curLen = itemLine.length;
+            } else {
+              cur.push(itemLine);
+              curLen += itemLine.length + 1;
             }
           }
-        ]
-      };
+          if (cur.length > 0) chunks.push(cur.join("\n"));
 
-      const upstream = await fetch(parsedUrl.toString(), {
-        method: "POST",
-        headers: { "Content-Type": "application/json; charset=UTF-8" },
-        body: JSON.stringify(primaryPayload)
-      });
-
-      if (!upstream.ok) {
-        const errText = await upstream.text();
-        return res.status(upstream.status).json({ error: errText || "Google Space webhook rejected payload." });
-      }
-
-      // Send any remaining detailed changes / long summary chunks cleanly in the same thread
-      const fullChangesText = normalizedChanges.join("\n");
-      const shouldSendDetailedThread = normalizedChanges.length > 12 || fullChangesText.length > 1000 || summaryStr.length > 1200;
-      if (shouldSendDetailedThread) {
-        const extraBody = [
-          summaryStr.length > 1200 ? summaryStr : "",
-          fullChangesText ? `All Changes (${normalizedChanges.length}):\n${fullChangesText}` : ""
-        ]
-          .filter(Boolean)
-          .join("\n\n");
-
-        const lines = extraBody.split("\n");
-        const chunks: string[] = [];
-        let cur: string[] = [];
-        let curLen = 0;
-        for (const rawLine of lines) {
-          const line = rawLine.length > 3200 ? rawLine.slice(0, 3197) + "..." : rawLine;
-          if (cur.length > 0 && curLen + line.length + 1 > 3300) {
-            chunks.push(cur.join("\n"));
-            cur = [line];
-            curLen = line.length;
-          } else {
-            cur.push(line);
-            curLen += line.length + 1;
+          for (let i = 0; i < chunks.length; i++) {
+            const prefix = chunks.length > 1
+              ? `📢 *Full Update List (${i + 1}/${chunks.length})* | Owner: ${OWNER_NAME}:\n`
+              : `📢 *Full Update List* | Owner: ${OWNER_NAME}:\n`;
+            await postToEndpoint(publicTarget.url, `${resolvedThreadKey}-public`, {
+              text: `${prefix}${chunks[i]}`
+            });
           }
         }
-        if (cur.length > 0) chunks.push(cur.join("\n"));
-
-        for (let i = 0; i < chunks.length; i++) {
-          const prefix = chunks.length > 1 ? `📋 *Full Change Details (${i + 1}/${chunks.length}):*\n` : `📋 *Full Change Details:*\n`;
-          await fetch(parsedUrl.toString(), {
-            method: "POST",
-            headers: { "Content-Type": "application/json; charset=UTF-8" },
-            body: JSON.stringify({
-              text: `${prefix}${chunks[i]}`,
-              thread: { threadKey: resolvedThreadKey }
-            })
-          });
-        }
+        deliverySpaces.push(publicTarget.spaceName);
       }
 
-      res.json({ ok: true, space: "CentralTok Developers.", changesSent: normalizedChanges.length });
+      res.json({
+        ok: true,
+        owner: OWNER_NAME,
+        spaces: deliverySpaces,
+        changesSent: normalizedChanges.length,
+      });
     } catch (error: any) {
       console.error("Google Space webhook error:", error);
       res.status(500).json({ error: error?.message || "Failed to send Google Space webhook." });

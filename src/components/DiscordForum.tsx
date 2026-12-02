@@ -266,6 +266,7 @@ export function DiscordForum() {
       await announceForumPostToEveryone(newPost, currentUser);
     }
 
+    const categoryLabel = categories.find(c => c.id === newPost.categoryId)?.name || 'Announcements';
     void sendUpdateLogToGoogleChatHook({
       title: `Forum Update Posted: ${newPost.title}`,
       category: 'Updates & Announcements',
@@ -275,9 +276,15 @@ export function DiscordForum() {
       summary: newPost.content,
       changes: [
         `[Added] Post: ${newPost.title}`,
-        `Category: ${categories.find(c => c.id === newPost.categoryId)?.name || newPost.categoryId}`,
+        `Category: ${categoryLabel}`,
         `Pinned: ${newPost.pinned ? 'Yes' : 'No'}`,
         `Announced to Everyone: ${announceToEveryone ? 'Yes' : 'No'}`,
+      ],
+      audience: announceToEveryone ? 'both' : 'dev',
+      publicTitle: `Announcement: ${newPost.title}`,
+      publicItems: [
+        `New announcement posted in ${categoryLabel}: ${newPost.title}`,
+        newPost.content.slice(0, 600),
       ],
     });
 
@@ -458,6 +465,12 @@ export function DiscordForum() {
         updatedBy: `${currentUser.username} (@${currentUser.handle})`,
         summary: newContent.trim(),
         changes: editChanges.length ? editChanges : ['[Modified] Forum update saved'],
+        audience: 'both',
+        publicTitle: `Announcement Updated: ${newTitle.trim()}`,
+        publicItems: [
+          `Updated announcement: ${newTitle.trim()}`,
+          newContent.trim().slice(0, 600),
+        ],
       });
     }
 
@@ -503,6 +516,12 @@ export function DiscordForum() {
       changes: [
         `Approved staff edit (${req.staffId})`,
         `Title: ${req.proposedTitle}`,
+      ],
+      audience: 'both',
+      publicTitle: `Announcement Updated: ${req.proposedTitle}`,
+      publicItems: [
+        `Updated announcement: ${req.proposedTitle}`,
+        req.proposedContent.slice(0, 600),
       ],
     });
 

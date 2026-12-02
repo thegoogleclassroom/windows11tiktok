@@ -74,8 +74,8 @@ describe('User Join Date & Online Activity Tracking', () => {
   });
 });
 
-describe('Google Space Webhook Payload (CentralTok Developers.)', () => {
-  it('builds a valid Google Chat cardsV2 payload and escapes HTML characters safely', () => {
+describe('Google Space Webhook Payload (Owner: Darden Network)', () => {
+  it('builds a valid Google Chat cardsV2 payload announcing Owner: Darden Network and escapes HTML safely', () => {
     const payload = buildGoogleSpaceWebhookPayload({
       title: 'Test Webhook Alert',
       summary: 'Line 1 & <script>alert(1)</script>\nLine 2',
@@ -84,12 +84,16 @@ describe('Google Space Webhook Payload (CentralTok Developers.)', () => {
     });
 
     assert.ok(payload.text.includes('Test Webhook Alert'));
+    assert.ok(payload.text.includes('Owner: Darden Network'));
     assert.equal(payload.cardsV2.length, 1);
-    assert.equal(payload.cardsV2[0].card.header.subtitle, 'Google Space: CentralTok Developers.');
+    assert.equal(payload.cardsV2[0].card.header.subtitle, 'CentralTok Dev - Updates • Owner: Darden Network');
 
     const widgets = payload.cardsV2[0].card.sections[0].widgets;
-    const sentByWidget = widgets[0];
-    const summaryWidget = widgets[1];
+    const ownerWidget = widgets[0];
+    const sentByWidget = widgets[1];
+    const summaryWidget = widgets[2];
+    assert.ok(ownerWidget && 'decoratedText' in ownerWidget && ownerWidget.decoratedText);
+    assert.equal(ownerWidget.decoratedText.text, 'Darden Network');
     assert.ok(sentByWidget && 'decoratedText' in sentByWidget && sentByWidget.decoratedText);
     assert.equal(sentByWidget.decoratedText.text, 'Owner &lt;dev&gt;');
     assert.ok(summaryWidget && 'textParagraph' in summaryWidget && summaryWidget.textParagraph);

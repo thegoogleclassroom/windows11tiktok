@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       test_message:
-        description: 'Optional test message to send to CentralTok Developers. Google Space'
+        description: 'Optional test message to send to CentralTok Google Spaces'
         required: false
         default: ''
 
@@ -74,10 +74,13 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-      - name: Notify Google Space (CentralTok Developers.)
+      - name: Notify Google Spaces (CentralTok Updates & CentralTok Dev - Updates)
         if: success()
         env:
+          GOOGLE_CHAT_PUBLIC_WEBHOOK_URL: ${{ secrets.GOOGLE_CHAT_PUBLIC_WEBHOOK_URL }}
+          GOOGLE_CHAT_DEV_WEBHOOK_URL: ${{ secrets.GOOGLE_CHAT_DEV_WEBHOOK_URL }}
           GOOGLE_CHAT_WEBHOOK_URL: ${{ secrets.GOOGLE_CHAT_WEBHOOK_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
           REPO_NAME: ${{ github.repository }}
           BRANCH_NAME: ${{ github.ref_name }}
@@ -88,11 +91,19 @@ jobs:
           SERVER_URL: ${{ github.server_url }}
           TEST_MESSAGE: ${{ inputs.test_message }}
         run: |
-          node -e '
+          node << 'EOF'
             const { execSync } = require("child_process");
-            const webhookUrl = (process.env.GOOGLE_CHAT_WEBHOOK_URL || "").trim();
-            if (!webhookUrl) {
-              console.log("GOOGLE_CHAT_WEBHOOK_URL secret is not configured; skipping Google Space notification.");
+
+            const OWNER_NAME = "Darden Network";
+            const publicWebhookUrl = (process.env.GOOGLE_CHAT_PUBLIC_WEBHOOK_URL || "").trim();
+            const devWebhookUrl = (
+              process.env.GOOGLE_CHAT_DEV_WEBHOOK_URL ||
+              process.env.GOOGLE_CHAT_WEBHOOK_URL ||
+              ""
+            ).trim();
+
+            if (!publicWebhookUrl && !devWebhookUrl) {
+              console.log("Neither GOOGLE_CHAT_PUBLIC_WEBHOOK_URL nor GOOGLE_CHAT_DEV_WEBHOOK_URL is configured; skipping.");
               process.exit(0);
             }
 
@@ -111,25 +122,33 @@ jobs:
             const hasParent = Boolean(safeExec("git rev-parse --verify HEAD~1"));
             const range = hasBeforeCommit ? `${before}..${sha}` : (hasParent ? "HEAD~1..HEAD" : "");
 
-            const commitsRaw = range
-              ? safeExec(`git log ${range} --pretty=format:"* %s — %an (%h, %ad)%n%b" --date=short`)
+            // Chronological order (--reverse = oldest -> newest)
+            const devCommitsRaw = range
+              ? safeExec(`git log --reverse ${range} --pretty=format:"* %s — %an (%h, %ad)%n%b" --date=short`)
               : safeExec(`git log -1 --pretty=format:"* %s — %an (%h, %ad)%n%b" --date=short`);
+            const commitSubjectsRaw = range
+              ? safeExec(`git log --reverse ${range} --pretty=format:"%s"`)
+              : safeExec(`git log -1 --pretty=format:"%s"`);
             const commitCountRaw = range
               ? safeExec(`git rev-list --count ${range}`)
               : "1";
-            const commitCount = Number(commitCountRaw) || (commitsRaw ? commitsRaw.split("\n").filter((l) => l.startsWith("* ")).length : 1);
+
+            const rawSubjects = commitSubjectsRaw
+              ? commitSubjectsRaw.split("\n").map((s) => s.trim()).filter(Boolean)
+              : ["Site updates and improvements"];
+            const commitCount = Number(commitCountRaw) || rawSubjects.length || 1;
 
             const customTestMsg = (process.env.TEST_MESSAGE || "").trim();
-            const commitsText = customTestMsg
-              ? `* [TEST] ${customTestMsg}\n${commitsRaw || ""}`.trim()
-              : (commitsRaw || "* Manual workflow deployment");
+            const devCommitsText = customTestMsg
+              ? `* [TEST] ${customTestMsg}\n${devCommitsRaw || ""}`.trim()
+              : (devCommitsRaw || "* Manual workflow deployment");
 
             const diffStatusRaw = range
               ? safeExec(`git diff --name-status ${range}`)
-              : safeExec("git show --name-status --pretty=\"\" HEAD");
+              : safeExec('git show --name-status --pretty="" HEAD');
             const numstatRaw = range
               ? safeExec(`git diff --numstat ${range}`)
-              : safeExec("git show --numstat --pretty=\"\" HEAD");
+              : safeExec('git show --numstat --pretty="" HEAD');
 
             const statsByPath = new Map();
             let totalAdded = 0;
@@ -162,7 +181,6 @@ jobs:
             });
             const filesText = allFiles.length ? allFiles.join("\n") : "No repository file diffs (rebuilt/scheduled deploy)";
 
-            // Collect detailed per-file patch diffs (summarizing lockfiles/minified bundles so real code changes stay crystal clear)
             const changedPaths = diffLines.map((line) => {
               const parts = line.split("\t");
               return parts[parts.length - 1];
@@ -177,8 +195,8 @@ jobs:
                 continue;
               }
               const patchCmd = range
-                ? `git diff --unified=2 ${range} -- "${filePath.replace(/"/g, "\\\"")}"`
-                : `git show --unified=2 --pretty="" HEAD -- "${filePath.replace(/"/g, "\\\"")}"`;
+                ? `git diff --unified=2 ${range} -- "${filePath.replace(/"/g, '\\"')}"`
+                : `git show --unified=2 --pretty="" HEAD -- "${filePath.replace(/"/g, '\\"')}"`;
               const patch = safeExec(patchCmd);
               if (patch) {
                 const trimmedLines = patch.split("\n").filter((l) => !l.startsWith("index ") && !l.startsWith("--- ") && !l.startsWith("+++ "));
@@ -195,7 +213,7 @@ jobs:
             const serverUrl = process.env.SERVER_URL || "https://github.com";
             const commitUrl = `${serverUrl}/${repoName}/commit/${sha}`;
             const runUrl = `${serverUrl}/${repoName}/actions/runs/${process.env.RUN_ID || ""}`;
-            const threadKey = `centraltok-deploy-${process.env.RUN_ID || shortSha || Date.now()}`;
+            const baseThreadKey = `centraltok-deploy-${process.env.RUN_ID || shortSha || Date.now()}`;
 
             const escapeHtml = (s) =>
               String(s)
@@ -233,11 +251,10 @@ jobs:
               });
             };
 
-            const hookEndpoint = new URL(webhookUrl);
-            hookEndpoint.searchParams.set("messageReplyOption", "REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD");
-
-            const postWebhookMessage = async (bodyObj) => {
-              const res = await fetch(hookEndpoint.toString(), {
+            const postWebhookMessage = async (webhookBaseUrl, threadKey, bodyObj) => {
+              const endpoint = new URL(webhookBaseUrl);
+              endpoint.searchParams.set("messageReplyOption", "REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD");
+              const res = await fetch(endpoint.toString(), {
                 method: "POST",
                 headers: { "Content-Type": "application/json; charset=UTF-8" },
                 body: JSON.stringify({ ...bodyObj, thread: { threadKey } })
@@ -249,100 +266,282 @@ jobs:
               }
             };
 
-            const cardPreviewFiles = allFiles.slice(0, 15).join("\n") + (allFiles.length > 15 ? `\n...and ${allFiles.length - 15} more (full list below)` : "");
-            const cardPreviewCommits = commitsText.slice(0, 1200) + (commitsText.length > 1200 ? "\n...(full commit log below)" : "");
+            // Convert technical commit subjects + file paths into clear chronological user-friendly notes (zero file names, hashes, or code terms)
+            const sanitizeForUsers = (text) => {
+              let cleaned = String(text || "")
+                .replace(/`[^`]+`/g, "")
+                .replace(/\b(?:src|public|scripts|tests|\.github|Games)\/[^\s),;]+/gi, "")
+                .replace(/\b[\w.-]+\.(?:tsx?|jsx?|html|css|scss|json|ya?ml|mjs|cjs|md)\b/gi, "")
+                .replace(/\b[0-9a-f]{7,40}\b/g, "")
+                .replace(/^\s*(?:feat|fix|chore|refactor|style|docs|build|ci)(?:\([^)]*\))?:\s*/i, "")
+                .replace(/^\s*(?:merge pull request #\d+ from [^\s]+|merge branch '[^']+')\s*/i, "")
+                .replace(/\s{2,}/g, " ")
+                .trim();
+              if (!cleaned) return "";
+              return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+            };
 
-            const summaryPayload = {
-              text: `🚀 *CentralTok Update Log* (${shortSha}) by ${actor} — ${commitCount} commit(s), ${diffLines.length} file(s) (+${totalAdded} / -${totalDeleted})\nLive: ${pageUrl}`,
-              cardsV2: [
-                {
-                  cardId: `gh-pages-${shortSha || Date.now()}`,
-                  card: {
-                    header: {
-                      title: "CentralTok Site Updated — Full Change Log",
-                      subtitle: `CentralTok Developers. • ${branch} (${shortSha})`,
-                      imageUrl: "https://github.githubassets.com/favicons/favicon.png",
-                      imageType: "CIRCLE"
-                    },
-                    sections: [
-                      {
-                        header: "Deployment Summary",
-                        widgets: [
-                          {
-                            decoratedText: {
-                              topLabel: "Updated By",
-                              text: escapeHtml(actor)
-                            }
-                          },
-                          {
-                            decoratedText: {
-                              topLabel: "Scope & Line Stats",
-                              text: `${commitCount} commit(s) • ${diffLines.length} file(s) changed (+${totalAdded} / -${totalDeleted})`
-                            }
-                          }
-                        ]
-                      },
-                      {
-                        header: "Commits",
-                        widgets: [
-                          {
-                            textParagraph: {
-                              text: escapeHtml(cardPreviewCommits).replace(/\n/g, "<br>")
-                            }
-                          }
-                        ]
-                      },
-                      {
-                        header: "Changed Files",
-                        widgets: [
-                          {
-                            textParagraph: {
-                              text: `<code>${escapeHtml(cardPreviewFiles || "None").replace(/\n/g, "<br>")}</code>`
-                            }
-                          }
-                        ]
-                      },
-                      {
-                        widgets: [
-                          {
-                            buttonList: {
-                              buttons: [
-                                {
-                                  text: "Open Live Site",
-                                  onClick: { openLink: { url: pageUrl } }
-                                },
-                                {
-                                  text: "View Commit",
-                                  onClick: { openLink: { url: commitUrl } }
-                                },
-                                {
-                                  text: "Workflow Run",
-                                  onClick: { openLink: { url: runUrl } }
-                                }
-                              ]
-                            }
-                          }
-                        ]
-                      }
-                    ]
-                  }
+            const inferFriendlyAreas = (paths) => {
+              const notes = [];
+              const has = (re) => paths.some((p) => re.test(p));
+              if (has(/GamesApps|games\.ts|^Games\//i)) notes.push("Updated the Games & Apps arcade experience and game library.");
+              if (has(/Feed|VideoCard|Upload|feed\.ts/i)) notes.push("Improved the video feed, playback, and creator tools.");
+              if (has(/Profile|BanScreen|Auth/i)) notes.push("Polished user profiles and account protection.");
+              if (has(/SneakPeeks|DiscordForum/i)) notes.push("Updated Announcements and Sneak Peeks for upcoming features.");
+              if (has(/Admin/i)) notes.push("Enhanced site management and platform stability tools.");
+              if (has(/index\.css/i)) notes.push("Refined visual styling, animations, and responsiveness across the site.");
+              return notes;
+            };
+
+            const buildUserFriendlyNotes = async () => {
+              const seedLines = [];
+              if (customTestMsg) {
+                const cleanCustom = sanitizeForUsers(customTestMsg);
+                if (cleanCustom) seedLines.push(cleanCustom);
+              }
+              for (const subj of rawSubjects) {
+                const cleanSubj = sanitizeForUsers(subj);
+                if (cleanSubj && !seedLines.includes(cleanSubj)) {
+                  seedLines.push(cleanSubj);
                 }
-              ]
+              }
+
+              const areaSummaries = inferFriendlyAreas(changedPaths);
+              const geminiKey = (process.env.GEMINI_API_KEY || "").trim();
+
+              if (geminiKey) {
+                try {
+                  const promptText = [
+                    "You write release notes for everyday non-admin users of CentralTok (a social video & games website).",
+                    "Given the chronological commits and changed areas below, write a clear numbered list in exact chronological order (1., 2., 3., ...).",
+                    "Rules:",
+                    "- Plain, friendly, easy-to-understand English for regular users.",
+                    "- STRICTLY NO file names, folder paths, code extensions, commit hashes, line stats, technical jargon, or developer/admin internal details.",
+                    "- Keep each numbered item to 1 clear sentence.",
+                    "- Return ONLY the numbered list lines (e.g. '1. ...').",
+                    "",
+                    "Chronological commits:",
+                    ...rawSubjects.map((s, i) => `${i + 1}. ${s}`),
+                    "",
+                    "Affected user areas:",
+                    ...(areaSummaries.length ? areaSummaries : ["General site reliability and experience updates."])
+                  ].join("\n");
+
+                  const aiRes = await fetch(
+                    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+                    {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        contents: [{ role: "user", parts: [{ text: promptText }] }]
+                      })
+                    }
+                  );
+                  if (aiRes.ok) {
+                    const aiData = await aiRes.json();
+                    const rawAiText = aiData?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+                    const parsedAiLines = rawAiText
+                      .split("\n")
+                      .map((l) => l.trim())
+                      .filter((l) => /^\d+[.)]\s+/.test(l))
+                      .map((l, idx) => `${idx + 1}. ${sanitizeForUsers(l.replace(/^\d+[.)]\s+/, ""))}`)
+                      .filter((l) => l.length > 4);
+                    if (parsedAiLines.length > 0) {
+                      return parsedAiLines;
+                    }
+                  }
+                } catch (err) {
+                  console.warn("Gemini summary fallback to deterministic notes:", err?.message || err);
+                }
+              }
+
+              const combined = [...seedLines];
+              for (const area of areaSummaries) {
+                if (combined.length < 2 && !combined.includes(area)) {
+                  combined.push(area);
+                }
+              }
+              if (combined.length === 0) {
+                combined.push("Deployed fresh improvements and updates to keep CentralTok running smoothly.");
+              }
+              return combined.map((line, i) => `${i + 1}. ${line.replace(/^\d+[.)]\s+/, "")}`);
             };
 
             (async () => {
-              await postWebhookMessage(summaryPayload);
+              // 1. Developer Space: CentralTok Dev - Updates
+              if (devWebhookUrl) {
+                const cardPreviewFiles = allFiles.slice(0, 15).join("\n") + (allFiles.length > 15 ? `\n...and ${allFiles.length - 15} more (full list below)` : "");
+                const cardPreviewCommits = devCommitsText.slice(0, 1200) + (devCommitsText.length > 1200 ? "\n...(full commit log below)" : "");
 
-              const followUpMessages = [
-                ...chunkByLines("📝 *Every Commit in This Update:*", commitsText, 3400, false),
-                ...chunkByLines(`📁 *Every Changed File (${allFiles.length}):*`, filesText, 3400, false),
-                ...chunkByLines("🔍 *Detailed Code & Content Changes (Every Diff):*", fullDiffText, 3400, true)
-              ];
+                const devSummaryPayload = {
+                  text: `🚀 *CentralTok Dev - Updates* | Owner: ${OWNER_NAME} (${shortSha}) by ${actor} — ${commitCount} commit(s), ${diffLines.length} file(s) (+${totalAdded} / -${totalDeleted})\nLive: ${pageUrl}`,
+                  cardsV2: [
+                    {
+                      cardId: `gh-pages-dev-${shortSha || Date.now()}`,
+                      card: {
+                        header: {
+                          title: "CentralTok Site Updated — Full Change Log",
+                          subtitle: `CentralTok Dev - Updates • Owner: ${OWNER_NAME} • ${branch} (${shortSha})`,
+                          imageUrl: "https://github.githubassets.com/favicons/favicon.png",
+                          imageType: "CIRCLE"
+                        },
+                        sections: [
+                          {
+                            header: "Deployment Summary",
+                            widgets: [
+                              {
+                                decoratedText: {
+                                  topLabel: "Owner",
+                                  text: OWNER_NAME
+                                }
+                              },
+                              {
+                                decoratedText: {
+                                  topLabel: "Updated By",
+                                  text: escapeHtml(actor)
+                                }
+                              },
+                              {
+                                decoratedText: {
+                                  topLabel: "Scope & Line Stats",
+                                  text: `${commitCount} commit(s) • ${diffLines.length} file(s) changed (+${totalAdded} / -${totalDeleted})`
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            header: "Commits (Chronological)",
+                            widgets: [
+                              {
+                                textParagraph: {
+                                  text: escapeHtml(cardPreviewCommits).replace(/\n/g, "<br>")
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            header: "Changed Files",
+                            widgets: [
+                              {
+                                textParagraph: {
+                                  text: `<code>${escapeHtml(cardPreviewFiles || "None").replace(/\n/g, "<br>")}</code>`
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            widgets: [
+                              {
+                                buttonList: {
+                                  buttons: [
+                                    {
+                                      text: "Open Live Site",
+                                      onClick: { openLink: { url: pageUrl } }
+                                    },
+                                    {
+                                      text: "View Commit",
+                                      onClick: { openLink: { url: commitUrl } }
+                                    },
+                                    {
+                                      text: "Workflow Run",
+                                      onClick: { openLink: { url: runUrl } }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                };
 
-              for (const msgText of followUpMessages) {
-                await postWebhookMessage({ text: msgText });
+                await postWebhookMessage(devWebhookUrl, `${baseThreadKey}-dev`, devSummaryPayload);
+
+                const devFollowUps = [
+                  ...chunkByLines(`📝 *Every Commit (Chronological)* | Owner: ${OWNER_NAME}:`, devCommitsText, 3400, false),
+                  ...chunkByLines(`📁 *Every Changed File (${allFiles.length})* | Owner: ${OWNER_NAME}:`, filesText, 3400, false),
+                  ...chunkByLines(`🔍 *Detailed Code & Content Changes (Every Diff)* | Owner: ${OWNER_NAME}:`, fullDiffText, 3400, true)
+                ];
+
+                for (const msgText of devFollowUps) {
+                  await postWebhookMessage(devWebhookUrl, `${baseThreadKey}-dev`, { text: msgText });
+                }
+
+                console.log(`Notified CentralTok Dev - Updates (${1 + devFollowUps.length} message(s))!`);
               }
 
-              console.log(`Notified CentralTok Developers. Google Space with full changelog (${1 + followUpMessages.length} message(s))!`);
+              // 2. Public Non-Admin Space: CentralTok Updates
+              if (publicWebhookUrl) {
+                const publicLines = await buildUserFriendlyNotes();
+                const publicPreview = publicLines.slice(0, 12).join("\n") +
+                  (publicLines.length > 12 ? `\n...plus ${publicLines.length - 12} more update(s) in thread` : "");
+
+                const publicPayload = {
+                  text: `📢 *CentralTok Updates* | Owner: ${OWNER_NAME}\n\n${publicLines.slice(0, 10).join("\n")}\n\nOpen CentralTok: ${pageUrl}`,
+                  cardsV2: [
+                    {
+                      cardId: `gh-pages-public-${shortSha || Date.now()}`,
+                      card: {
+                        header: {
+                          title: "CentralTok Just Got Updated!",
+                          subtitle: `CentralTok Updates • Owner: ${OWNER_NAME}`,
+                          imageUrl: "https://github.githubassets.com/favicons/favicon.png",
+                          imageType: "CIRCLE"
+                        },
+                        sections: [
+                          {
+                            header: "What's New (In Order)",
+                            widgets: [
+                              {
+                                decoratedText: {
+                                  topLabel: "Owner",
+                                  text: OWNER_NAME
+                                }
+                              },
+                              {
+                                textParagraph: {
+                                  text: escapeHtml(publicPreview).replace(/\n/g, "<br>")
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            widgets: [
+                              {
+                                buttonList: {
+                                  buttons: [
+                                    {
+                                      text: "Open CentralTok",
+                                      onClick: { openLink: { url: pageUrl } }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                };
+
+                await postWebhookMessage(publicWebhookUrl, `${baseThreadKey}-public`, publicPayload);
+
+                if (publicLines.length > 12) {
+                  const publicFollowUps = chunkByLines(
+                    `📢 *Full List of Updates* | Owner: ${OWNER_NAME}:`,
+                    publicLines.join("\n"),
+                    3400,
+                    false
+                  );
+                  for (const msgText of publicFollowUps) {
+                    await postWebhookMessage(publicWebhookUrl, `${baseThreadKey}-public`, { text: msgText });
+                  }
+                }
+
+                console.log(`Notified CentralTok Updates (Owner: ${OWNER_NAME})!`);
+              }
             })();
-          '
+          EOF

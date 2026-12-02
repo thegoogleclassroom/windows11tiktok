@@ -173,9 +173,10 @@ export function Admin() {
   const [copiedInvitePin, setCopiedInvitePin] = useState(false);
   const [siteShutdownError, setSiteShutdownError] = useState('');
   const [spaceWebhookSummary, setSpaceWebhookSummary] = useState('Deployed latest CentralTok updates to GitHub Pages.');
+  const [spaceWebhookAudience, setSpaceWebhookAudience] = useState<'both' | 'public' | 'dev'>('both');
   const [spaceWebhookSending, setSpaceWebhookSending] = useState(false);
   const [spaceWebhookStatus, setSpaceWebhookStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [copiedSecretName, setCopiedSecretName] = useState(false);
+  const [copiedSecretName, setCopiedSecretName] = useState<'public' | 'dev' | null>(null);
   
   const [logSearch, setLogSearch] = useState('');
   const [userSearch, setUserSearch] = useState('');
@@ -1400,7 +1401,8 @@ export function Admin() {
                             title: `CentralTok Audit & Update Logs (${changes.length} entries)`,
                             category: 'Audit & Update Logs',
                             action: 'export_audit_logs',
-                            updatedBy: currentUser?.username || 'Owner',
+                            audience: 'dev',
+                            updatedBy: currentUser?.username || 'Darden Network',
                             summary: `Exported ${changes.length} audit/update log entry(s) from Moderation Panel.`,
                             changes,
                             pageUrl: 'https://thegoogleclassroom.github.io/windows11tiktok/',
@@ -1415,7 +1417,7 @@ export function Admin() {
                         } else {
                           setSpaceWebhookStatus({
                             type: 'success',
-                            message: `Sent ${changes.length} update log(s) to Google Space: CentralTok Developers.!`,
+                            message: `Sent ${changes.length} update log(s) to CentralTok Dev - Updates (Owner: Darden Network)!`,
                           });
                         }
                       } catch {
@@ -2647,62 +2649,81 @@ export function Admin() {
                     <div>
                       <h3 className="font-bold text-lg flex items-center gap-2 text-white">
                         <MessageCircle className="text-emerald-400" size={20} />
-                        <span>GitHub Pages Update Webhook — CentralTok Developers.</span>
+                        <span>Google Chat Update Webhooks — Owner: Darden Network</span>
                       </h3>
                       <p className="text-xs text-zinc-400 mt-1">
-                        Every time your GitHub Pages site updates and finishes deploying, commit summaries and changed files are sent directly to your Google Space (<span className="text-emerald-400 font-bold">CentralTok Developers.</span>).
+                        Every deploy and live update announces <span className="text-white font-bold">Owner: Darden Network</span> and routes cleanly to{' '}
+                        <span className="text-emerald-400 font-bold">CentralTok Updates</span> (chronological plain-English notes for users) and{' '}
+                        <span className="text-emerald-400 font-bold">CentralTok Dev - Updates</span> (full developer commits, filenames &amp; diffs).
                       </p>
                     </div>
                     <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0 self-start">
-                      deploy.yml Active
+                      Dual Hooks Active
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                    <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-4 space-y-1.5">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Step 1 • Google Space</p>
-                      <p className="font-bold text-white">Create Incoming Webhook</p>
+                    <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-4 space-y-2">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Space 1 • Non-Admin Users</p>
+                      <p className="font-bold text-white">CentralTok Updates</p>
                       <p className="text-zinc-400 leading-relaxed">
-                        Open <span className="text-zinc-200 font-semibold">CentralTok Developers.</span> in Google Chat → Space menu → <span className="text-zinc-200 font-semibold">Apps &amp; integrations</span> → <span className="text-zinc-200 font-semibold">Add webhooks</span>, and copy the webhook URL.
-                      </p>
-                    </div>
-                    <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-4 space-y-1.5">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Step 2 • GitHub Secret</p>
-                      <p className="font-bold text-white">Save Actions Secret</p>
-                      <p className="text-zinc-400 leading-relaxed">
-                        In your GitHub repo → <span className="text-zinc-200 font-semibold">Settings → Secrets and variables → Actions</span>, add a New repository secret named:
+                        Receives ordered (<span className="text-zinc-200 font-semibold">1, 2, 3...</span>) easy-to-read updates with zero file names, hashes, or dev jargon. Store its webhook URL in secret:
                       </p>
                       <button
                         type="button"
                         onClick={() => {
                           try {
-                            navigator.clipboard.writeText('GOOGLE_CHAT_WEBHOOK_URL');
-                            setCopiedSecretName(true);
-                            setTimeout(() => setCopiedSecretName(false), 2000);
+                            navigator.clipboard.writeText('GOOGLE_CHAT_PUBLIC_WEBHOOK_URL');
+                            setCopiedSecretName('public');
+                            setTimeout(() => setCopiedSecretName(null), 2000);
                           } catch {}
                         }}
                         className="mt-1 inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-700 text-emerald-300 font-mono text-[11px] hover:border-emerald-500 transition-colors cursor-pointer"
                       >
-                        <span>GOOGLE_CHAT_WEBHOOK_URL</span>
-                        {copiedSecretName ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                        <span>GOOGLE_CHAT_PUBLIC_WEBHOOK_URL</span>
+                        {copiedSecretName === 'public' ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                      </button>
+                    </div>
+                    <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-4 space-y-2">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Space 2 • Developers</p>
+                      <p className="font-bold text-white">CentralTok Dev - Updates</p>
+                      <p className="text-zinc-400 leading-relaxed">
+                        Receives chronological commits, changed file lists (<span className="font-mono text-emerald-300">+/-</span> stats), full diffs, and moderation audit logs. Store its URL in secret:
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try {
+                            navigator.clipboard.writeText('GOOGLE_CHAT_DEV_WEBHOOK_URL');
+                            setCopiedSecretName('dev');
+                            setTimeout(() => setCopiedSecretName(null), 2000);
+                          } catch {}
+                        }}
+                        className="mt-1 inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-700 text-emerald-300 font-mono text-[11px] hover:border-emerald-500 transition-colors cursor-pointer"
+                      >
+                        <span>GOOGLE_CHAT_DEV_WEBHOOK_URL</span>
+                        {copiedSecretName === 'dev' ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
                       </button>
                     </div>
                     <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-4 space-y-1.5">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Step 3 • Auto Dispatch</p>
-                      <p className="font-bold text-white">What Gets Sent (Every Change)</p>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Owner &amp; Auto Dispatch</p>
+                      <p className="font-bold text-white">Owner: Darden Network</p>
                       <p className="text-zinc-400 leading-relaxed">
-                        Whenever <span className="font-mono text-zinc-200">main</span> deploys, <span className="font-mono text-zinc-200">deploy.yml</span> posts every commit, every changed file with <span className="font-mono text-emerald-300">+/-</span> stats, and full per-file diffs (threaded so nothing is cut off) to your Google Chat hook — plus every live admin, settings, forum, and sneak-peek update when hosted with the server.
+                        Add both secret names to <span className="text-zinc-200 font-semibold">AI Studio Secrets</span> and{' '}
+                        <span className="text-zinc-200 font-semibold">GitHub → Settings → Secrets → Actions</span>. Every push to{' '}
+                        <span className="font-mono text-zinc-200">main</span> and live app update automatically announces{' '}
+                        <span className="text-zinc-200 font-semibold">Owner: Darden Network</span>.
                       </p>
                     </div>
                   </div>
 
-                  {/* Test Update Post via Backend Server Secret */}
+                  {/* Manual / Test Space Update Sender */}
                   <div className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="text-xs font-bold text-white">Send a Manual / Test Space Update</p>
                         <p className="text-[11px] text-zinc-400 mt-0.5">
-                          Use the test button below on the live server, or run <span className="font-mono text-zinc-200">Actions → Deploy static content to Pages → Run workflow (test_message)</span> on GitHub.
+                          Choose which space(s) receive this message, or trigger <span className="font-mono text-zinc-200">Actions → Deploy static content to Pages</span> on GitHub.
                         </p>
                       </div>
                       <a
@@ -2715,12 +2736,34 @@ export function Admin() {
                         <ExternalLink size={12} />
                       </a>
                     </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {(
+                        [
+                          { id: 'both', label: 'Both Spaces' },
+                          { id: 'public', label: 'CentralTok Updates (Users)' },
+                          { id: 'dev', label: 'CentralTok Dev - Updates' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setSpaceWebhookAudience(opt.id)}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                            spaceWebhookAudience === opt.id
+                              ? 'bg-emerald-600 border-emerald-500 text-white'
+                              : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
                     <div className="flex flex-col sm:flex-row gap-2.5">
                       <input
                         type="text"
                         value={spaceWebhookSummary}
                         onChange={(e) => setSpaceWebhookSummary(e.target.value)}
-                        placeholder="Describe what changed in this update..."
+                        placeholder="Enter one or more lines (line order becomes 1, 2, 3 for CentralTok Updates)..."
                         className="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-emerald-500"
                       />
                       <button
@@ -2730,13 +2773,17 @@ export function Admin() {
                           setSpaceWebhookSending(true);
                           setSpaceWebhookStatus(null);
                           try {
+                            const summaryText = spaceWebhookSummary.trim();
                             const res = await fetch('/api/google-space-webhook', {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json' },
                               body: JSON.stringify({
                                 title: 'CentralTok Site Updated',
-                                summary: spaceWebhookSummary.trim(),
-                                updatedBy: currentUser?.username || 'Owner',
+                                summary: summaryText,
+                                publicTitle: 'CentralTok Update',
+                                publicSummary: summaryText,
+                                audience: spaceWebhookAudience,
+                                updatedBy: currentUser?.username || 'Darden Network',
                                 pageUrl: 'https://thegoogleclassroom.github.io/windows11tiktok/'
                               })
                             });
@@ -2744,18 +2791,19 @@ export function Admin() {
                             if (!res.ok) {
                               setSpaceWebhookStatus({
                                 type: 'error',
-                                message: data?.error || `Request failed (${res.status}). On static GitHub Pages, automatic updates are dispatched by GitHub Actions using GOOGLE_CHAT_WEBHOOK_URL.`
+                                message: data?.error || `Request failed (${res.status}). Configure GOOGLE_CHAT_PUBLIC_WEBHOOK_URL and GOOGLE_CHAT_DEV_WEBHOOK_URL in secrets.`
                               });
                             } else {
+                              const sentTo = Array.isArray(data?.spaces) && data.spaces.length ? data.spaces.join(' & ') : 'Google Chat';
                               setSpaceWebhookStatus({
                                 type: 'success',
-                                message: 'Update sent to Google Space: CentralTok Developers.!'
+                                message: `Sent to ${sentTo} (Owner: Darden Network)!`
                               });
                             }
                           } catch {
                             setSpaceWebhookStatus({
                               type: 'error',
-                              message: 'Server webhook route unavailable in static hosting—GitHub Actions deploy.yml will send updates automatically on every push!'
+                              message: 'Server webhook route unavailable in static hosting—GitHub Actions deploy.yml dispatches both spaces automatically on every push!'
                             });
                           } finally {
                             setSpaceWebhookSending(false);
@@ -2764,7 +2812,7 @@ export function Admin() {
                         className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shrink-0 cursor-pointer transition-colors"
                       >
                         {spaceWebhookSending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                        <span>{spaceWebhookSending ? 'Sending...' : 'Send Test to Space'}</span>
+                        <span>{spaceWebhookSending ? 'Sending...' : 'Send Update'}</span>
                       </button>
                     </div>
                     {spaceWebhookStatus && (

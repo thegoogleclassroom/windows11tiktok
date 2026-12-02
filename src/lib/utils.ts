@@ -140,15 +140,21 @@ export function formatLastActive(lastActive?: number | null, now: number = Date.
   });
 }
 
+export type GoogleSpaceAudience = 'dev' | 'public' | 'both';
+
 export function buildGoogleSpaceWebhookPayload(opts: {
   title?: string;
   summary?: string;
   updatedBy?: string;
   pageUrl?: string;
+  spaceName?: string;
+  owner?: string;
 }) {
   const title = String(opts.title || 'CentralTok Site Updated').slice(0, 120);
   const summary = String(opts.summary || 'Site update pushed cleanly to GitHub Pages.').slice(0, 1500);
-  const updatedBy = String(opts.updatedBy || 'CentralTok Owner').slice(0, 60);
+  const updatedBy = String(opts.updatedBy || 'Darden Network').slice(0, 60);
+  const spaceName = String(opts.spaceName || 'CentralTok Dev - Updates').slice(0, 80);
+  const owner = String(opts.owner || 'Darden Network').slice(0, 60);
   const rawUrl = String(opts.pageUrl || 'https://thegoogleclassroom.github.io/windows11tiktok/');
   const safePageUrl = /^https?:\/\//i.test(rawUrl)
     ? rawUrl
@@ -161,14 +167,14 @@ export function buildGoogleSpaceWebhookPayload(opts: {
       .replace(/>/g, '&gt;');
 
   return {
-    text: `🚀 *${title}* — ${updatedBy}\n${summary.slice(0, 500)}\nLive: ${safePageUrl}`,
+    text: `🚀 *${title}* | Owner: ${owner} — ${updatedBy}\n${summary.slice(0, 500)}\nLive: ${safePageUrl}`,
     cardsV2: [
       {
         cardId: `space-update-${Date.now()}`,
         card: {
           header: {
             title,
-            subtitle: 'Google Space: CentralTok Developers.',
+            subtitle: `${spaceName} • Owner: ${owner}`,
             imageUrl: 'https://github.githubassets.com/favicons/favicon.png',
             imageType: 'CIRCLE',
           },
@@ -176,6 +182,12 @@ export function buildGoogleSpaceWebhookPayload(opts: {
             {
               header: 'Update Summary',
               widgets: [
+                {
+                  decoratedText: {
+                    topLabel: 'Owner',
+                    text: escapeHtml(owner),
+                  },
+                },
                 {
                   decoratedText: {
                     topLabel: 'Sent By',
@@ -226,6 +238,10 @@ export async function sendUpdateLogToGoogleChatHook(opts: {
   updatedBy?: string;
   summary: string;
   changes?: GoogleSpaceChangeEntry[];
+  audience?: GoogleSpaceAudience;
+  publicTitle?: string;
+  publicSummary?: string;
+  publicItems?: string[];
   threadKey?: string;
   pageUrl?: string;
 }): Promise<void> {
@@ -243,9 +259,13 @@ export async function sendUpdateLogToGoogleChatHook(opts: {
         category: opts.category || 'Update Log',
         action: opts.action,
         targetId: opts.targetId,
-        updatedBy: opts.updatedBy || 'System',
+        updatedBy: opts.updatedBy || 'Darden Network',
         summary: opts.summary,
         changes: opts.changes || [],
+        audience: opts.audience || 'dev',
+        publicTitle: opts.publicTitle,
+        publicSummary: opts.publicSummary,
+        publicItems: opts.publicItems,
         threadKey: opts.threadKey,
         pageUrl: opts.pageUrl || window.location.origin,
         silent: true,
