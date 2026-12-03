@@ -1,4 +1,4 @@
-import { collection, doc, getDocs, setDoc, updateDoc, writeBatch, arrayUnion, arrayRemove, getDoc, getDocFromServer, onSnapshot, deleteDoc, deleteField, increment, query, where, limit } from 'firebase/firestore';
+import { collection, doc, getDocs, getDocsFromServer, setDoc, updateDoc, writeBatch, arrayUnion, arrayRemove, getDoc, getDocFromServer, onSnapshot, deleteDoc, deleteField, increment, query, where, limit } from 'firebase/firestore';
 import { db, auth, firebaseRestConfig } from './firebase';
 export { db, doc, updateDoc, getDoc };
 import { User, Video, Message, AppNotification, Report, Appeal, AuditLog, Comment, Story, FAQCategory, FAQPost, ForumEditRequest, GroupChat, UserStatus, GameData, WatchParty, Announcement, Call, VerificationRequest, AppSuggestion, SneakPeek, CentralProRequest, LiveStream, LiveRtcSignal } from '../types';
@@ -230,7 +230,7 @@ if (typeof window !== 'undefined') {
 }
 
 const COLLECTION_TTL_MS: Record<string, number> = {
-  users: 10 * 60_000,
+  users: 60_000,
   videos: 10 * 60_000,
   stories: 5 * 60_000,
   announcements: 15 * 60_000,
@@ -762,6 +762,29 @@ export const getCachedUserById = (id: string): User | null => {
 
 export const getUsers = () => fetchCollection<User>('users');
 
+export const getUsersFresh = async (): Promise<User[]> => {
+  if (isReadQuotaBlocked()) {
+    return getCachedCollection<User>('users');
+  }
+  try {
+    let snapshot;
+    try {
+      snapshot = await withTimeout(getDocsFromServer(collection(db, 'users')), 6000);
+    } catch (serverErr: any) {
+      if (isQuotaError(serverErr)) throw serverErr;
+      snapshot = await withTimeout(getDocs(collection(db, 'users')), 5000);
+    }
+    consecutiveReadQuotaHits = 0;
+    const items = snapshot.docs.map(d => d.data() as User);
+    recordCollectionSnapshot('users', items as any[]);
+    setCachedCollection('users', items, true);
+    return items;
+  } catch (err: any) {
+    handleWriteQuotaError(err, 'read');
+    return getCachedCollection<User>('users');
+  }
+};
+
 export const getSuggestedUsers = async (maxCount = 4): Promise<User[]> => {
   const cached = getCachedCollection<User>('users');
   if (cached.length > 0) {
@@ -1057,18 +1080,26 @@ export const updateUserActivity = async (userId: string, lastActive: number = Da
     }
   } catch {}
   if (isQuotaBlocked()) return;
+  const cleanedPatch = deepClean(patch);
   try {
-    await setDoc(doc(db, 'users', userId), deepClean(patch), { merge: true });
-  } catch (err) {
-    handleWriteQuotaError(err);
+    await withTimeout(setDoc(doc(db, 'users', userId), cleanedPatch, { merge: true }), 4500);
+  } catch (err: any) {
+    if (!handleWriteQuotaError(err, 'write')) {
+      try {
+        await restPatchDoc('users', userId, cleanedPatch, Object.keys(patch));
+      } catch (restErr) {
+        handleWriteQuotaError(restErr, 'write');
+      }
+    }
   }
 };
 
-export const wipeUserFromSystem = async (userId: string) => {
+export const wipeUserFromSystem = async (userId: string, reason?: string, bannedBy?: string) => {
   try {
-    // 1. Mark user as completely wiped in users collection so search & profile reflect deleted state
-    const docRef = doc(db, 'users', userId);
-    await updateDoc(docRef, {
+    const finalReason = reason && reason.trim()
+      ? reason.trim()
+      : 'SYSTEM WIPE: Removed from the system permanently.';
+    const wipePatch = deepClean({
       isSystemWiped: true,
       username: 'Account Deleted',
       handle: `deleted_${userId.slice(-6)}`,
@@ -1076,10 +1107,32 @@ export const wipeUserFromSystem = async (userId: string) => {
       bio: 'This account has been completely wiped from the system.',
       banStatus: {
         type: 'perm',
-        reason: 'SYSTEM WIPE: Removed from the system permanently.',
+        reason: finalReason,
+        ...(bannedBy ? { bannedBy } : {}),
         bannedAt: Date.now()
       }
     });
+
+    // 1. Mark user as completely wiped in users collection so search & profile reflect deleted state
+    const docRef = doc(db, 'users', userId);
+    try {
+      await withTimeout(updateDoc(docRef, wipePatch), 5000);
+    } catch (err: any) {
+      if (isQuotaError(err)) {
+        handleWriteQuotaError(err, 'write');
+        throw new Error('Firestore daily quota exceeded. Wait for the daily reset or upgrade the Firebase plan before wiping.');
+      }
+      await restPatchDoc('users', userId, wipePatch, Object.keys(wipePatch));
+    }
+
+    try {
+      const cached = getCachedCollection<User>('users');
+      if (cached.length > 0) {
+        const next = cached.map(u => (u.id === userId ? { ...u, ...wipePatch } : u));
+        setCachedCollection('users', next, false);
+        recordCollectionSnapshot('users', next);
+      }
+    } catch {}
 
     // 2. Also remove their videos
     const videos = await getVideos();

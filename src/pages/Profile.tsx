@@ -169,13 +169,31 @@ export function Profile() {
     };
   }, [profileUser?.id, currentUser?.id]);
 
-  // Smooth live timeline ticker while listening modal is open
+  // Smooth live timeline & activity status ticker while viewing profile
   useEffect(() => {
-    if (!showListeningModal) return;
     setNowTick(Date.now());
-    const id = setInterval(() => setNowTick(Date.now()), 250);
+    const id = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        setNowTick(Date.now());
+      }
+    }, showListeningModal ? 250 : 15_000);
     return () => clearInterval(id);
-  }, [showListeningModal]);
+  }, [showListeningModal, profileUser?.id]);
+
+  // Periodically refresh profileUser doc from server in case onSnapshot is throttled
+  useEffect(() => {
+    if (!profileUser?.id) return;
+    const targetId = profileUser.id;
+    const poll = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      getUserFresh(targetId).then((fresh) => {
+        if (fresh) {
+          setProfileUser(prev => prev ? { ...prev, ...fresh } : fresh);
+        }
+      }).catch(() => {});
+    }, 25_000);
+    return () => clearInterval(poll);
+  }, [profileUser?.id]);
 
   const activeListeningState = React.useMemo(() => {
     let ls = profileUser?.listeningState;
@@ -334,7 +352,7 @@ export function Profile() {
                 <span className="text-zinc-500 font-bold text-2xl">{profileUser.username.charAt(0)}</span>
               </div>
             )}
-            {!profileUser.isSystemWiped && (profileUser.currentGame || isUserOnline(profileUser)) && ((profileUser.showActivityStatus !== false && !profileUser.isGhostMode) || currentUser?.role === 'staff' || currentUser?.role === 'owner' || isOwnProfile) && (
+            {!profileUser.isSystemWiped && (profileUser.currentGame || isUserOnline(profileUser, nowTick)) && ((profileUser.showActivityStatus !== false && !profileUser.isGhostMode) || currentUser?.role === 'staff' || currentUser?.role === 'owner' || isOwnProfile) && (
               <div className="absolute -bottom-1 -right-1 bg-green-500 w-5 h-5 rounded-full border-4 border-white dark:border-zinc-950 animate-pulse" title={profileUser.currentGame ? `Playing ${profileUser.currentGame}` : 'Online now'} />
             )}
           </div>
@@ -391,7 +409,7 @@ export function Profile() {
                 Joined {formatJoinDate(profileUser)}
               </span>
               {((profileUser.showActivityStatus !== false && !profileUser.isGhostMode) || currentUser?.role === 'staff' || currentUser?.role === 'owner' || isOwnProfile) && (
-                isUserOnline(profileUser) ? (
+                isUserOnline(profileUser, nowTick) ? (
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-500 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 rounded-full">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                     Online
@@ -399,7 +417,7 @@ export function Profile() {
                 ) : profileUser.lastActive ? (
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 px-2.5 py-0.5 rounded-full" title={new Date(profileUser.lastActive).toLocaleString()}>
                     <Clock size={11} />
-                    Last active {formatLastActive(profileUser.lastActive)}
+                    Last active {formatLastActive(profileUser.lastActive, nowTick)}
                   </span>
                 ) : null
               )}
@@ -420,7 +438,7 @@ export function Profile() {
                   Last Active:{' '}
                   <strong>
                     {profileUser.lastActive
-                      ? `${formatLastActive(profileUser.lastActive)} (${new Date(profileUser.lastActive).toLocaleString()})`
+                      ? `${formatLastActive(profileUser.lastActive, nowTick)} (${new Date(profileUser.lastActive).toLocaleString()})`
                       : 'Never recorded'}
                   </strong>
                 </span>
@@ -625,7 +643,7 @@ export function Profile() {
                         <img src={video.videoUrl} alt={video.description} className="w-full h-full object-cover" />
                       ) : null
                     ) : video.videoUrl ? (
-                      <video src={video.videoUrl} className={`w-full h-full object-cover ${video.filter || ''} ${video.isRemoved ? 'grayscale opacity-50' : ''}`} />
+                      <video src={video.videoUrl} preload="metadata" className={`w-full h-full object-cover ${video.filter || ''} ${video.isRemoved ? 'grayscale opacity-50' : ''}`} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                     ) : null}
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors" />
                     

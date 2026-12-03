@@ -31,6 +31,8 @@ const SONGS = [
   { id: '4', name: 'Glitch Mode', artist: 'Hacker Core', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3' }
 ];
 
+const failedMediaUrls = new Set<string>();
+
 export function Home() {
   const { currentUser, introPhase, setIntroPhase, isLoading, setShowAuthModal } = useAppStore();
   const { videoId } = useParams<{ videoId?: string }>();
@@ -99,6 +101,7 @@ export function Home() {
       })();
       const unseenUgvs = allDbVideos.filter(video => {
         if (video.isYouTube || video.isRemoved || seenFeedIds.current.has(video.id) || (localViewed || []).includes(video.id)) return false;
+        if (video.videoUrl && failedMediaUrls.has(video.videoUrl)) return false;
 
         // Post Visibility & Friendship check
         const isAuthor = currentUser?.id === video.userId;
@@ -644,6 +647,8 @@ export const VideoItem: React.FC<{
   const [reportMediaError, setReportMediaError] = useState<string | null>(null);
   const [reportSubmitted, setReportSubmitted] = useState(false);
   const [youtubeError, setYoutubeError] = useState<number | null>(null);
+  const [videoError, setVideoError] = useState(false);
+  const [hasActivated, setHasActivated] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [shareUsers, setShareUsers] = useState<User[]>([]);
   const [sharedTo, setSharedTo] = useState<string | null>(null);
@@ -678,6 +683,10 @@ export const VideoItem: React.FC<{
         audioRef.current.pause();
         audioRef.current = null;
       }
+      try {
+        ytPlayerRef.current?.destroy?.();
+      } catch {}
+      ytPlayerRef.current = null;
     };
   }, []);
 
@@ -695,6 +704,8 @@ export const VideoItem: React.FC<{
     if (isActive && video.isYouTube && !isPlaying && !ytPlayerRef.current) {
       const checkTimer = setTimeout(() => {
         if (!isPlaying && !ytPlayerRef.current) {
+          try { ytPlayerRef.current?.destroy?.(); } catch {}
+          ytPlayerRef.current = null;
           setYoutubeError(999);
           if (onSkip) onSkip();
         }
@@ -723,6 +734,7 @@ export const VideoItem: React.FC<{
       entries.forEach(entry => {
         if (entry.isIntersecting && !isGameActive) {
           shouldPlayYoutube.current = true;
+          setHasActivated(true);
           if (video.isYouTube && ytPlayerRef.current && typeof ytPlayerRef.current.playVideo === 'function') {
             try {
               ytPlayerRef.current.playVideo();
@@ -1060,24 +1072,31 @@ export const VideoItem: React.FC<{
     }
   };
 
-  const opts: YouTubeProps['opts'] = {
-    height: '100%',
-    width: '100%',
-    playerVars: {
-      autoplay: 1,
-      enablejsapi: 1,
-      origin: typeof window !== 'undefined' ? window.location.origin : undefined,
-      mute: 0,
-      controls: 0,
-      rel: 0,
-      showinfo: 0,
-      modestbranding: 1,
-      fs: 0,
-      disablekb: 1,
-      playsinline: 1,
-      iv_load_policy: 3
-    },
-  };
+  const opts: YouTubeProps['opts'] = React.useMemo(() => {
+    const origin =
+      typeof window !== 'undefined' && window.location.origin.startsWith('http')
+        ? window.location.origin
+        : undefined;
+    return {
+      height: '100%',
+      width: '100%',
+      host: 'https://www.youtube.com',
+      playerVars: {
+        autoplay: 1,
+        enablejsapi: 1,
+        ...(origin ? { origin } : {}),
+        mute: 0,
+        controls: 0,
+        rel: 0,
+        showinfo: 0,
+        modestbranding: 1,
+        fs: 0,
+        disablekb: 1,
+        playsinline: 1,
+        iv_load_policy: 3
+      },
+    };
+  }, []);
 
   return (
     <div 
@@ -1116,21 +1135,24 @@ export const VideoItem: React.FC<{
               <>
                 <div className={`absolute inset-0 z-0 pointer-events-none overflow-hidden flex items-center justify-center select-none bg-black ${youtubeError ? 'invisible' : 'visible'}`}>
                   <div className="w-[124%] h-[124%] scale-105 relative flex items-center justify-center pointer-events-none">
-                    <YouTube 
-                      videoId={video.youtubeId || video.videoId || ''} 
-                      opts={opts} 
-                      host="https://www.youtube-nocookie.com"
-                      onReady={handleYtReady}
-                      onStateChange={handleYtStateChange}
-                      onError={(event) => {
-                        setYoutubeError(event.data);
-                        if (onSkip) {
-                          setTimeout(() => onSkip(), 800);
-                        }
-                      }} 
-                      className="w-full h-full"
-                      iframeClassName="w-full h-full object-cover pointer-events-none" 
-                    />
+                    {hasActivated && !youtubeError && (video.youtubeId || video.videoId) ? (
+                      <YouTube 
+                        videoId={video.youtubeId || video.videoId || ''} 
+                        opts={opts} 
+                        onReady={handleYtReady}
+                        onStateChange={handleYtStateChange}
+                        onError={(event) => {
+                          try { ytPlayerRef.current?.destroy?.(); } catch {}
+                          ytPlayerRef.current = null;
+                          setYoutubeError(event.data);
+                          if (onSkip) {
+                            setTimeout(() => onSkip(), 800);
+                          }
+                        }} 
+                        className="w-full h-full"
+                        iframeClassName="w-full h-full object-cover pointer-events-none" 
+                      />
+                    ) : null}
                   </div>
                   <div className="absolute bottom-0 right-0 w-44 h-24 bg-gradient-to-t from-black via-black/80 to-transparent pointer-events-none z-[5]" />
                   <div className="absolute top-0 right-0 w-44 h-24 bg-gradient-to-b from-black via-black/80 to-transparent pointer-events-none z-[5]" />
@@ -1191,7 +1213,7 @@ export const VideoItem: React.FC<{
                   <ImageIcon size={14} /> Photo
                 </div>
               </div>
-            ) : video.videoUrl ? (
+            ) : video.videoUrl && !videoError ? (
               <video 
                 ref={videoRef}
                 src={video.videoUrl}
@@ -1199,7 +1221,32 @@ export const VideoItem: React.FC<{
                 loop
                 playsInline
                 onTimeUpdate={handleTimeUpdate}
+                onError={() => {
+                  if (video.videoUrl) failedMediaUrls.add(video.videoUrl);
+                  setVideoError(true);
+                  if (onSkip) {
+                    setTimeout(() => onSkip(), 900);
+                  }
+                }}
               />
+            ) : videoError ? (
+              <div className="w-full h-full bg-zinc-950 flex flex-col items-center justify-center gap-3 p-6 text-center text-white select-none">
+                <div className="w-12 h-12 rounded-full bg-zinc-800/90 flex items-center justify-center">
+                  <AlertCircle size={22} className="text-zinc-400" />
+                </div>
+                <p className="font-bold text-sm">Video Unavailable</p>
+                <p className="text-xs text-zinc-400 max-w-xs">
+                  This clip could not be loaded. Skipping to the next video...
+                </p>
+                {onSkip && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); onSkip(); }}
+                    className="mt-2 rounded-xl bg-pink-600 hover:bg-pink-700 px-4 py-2 text-xs font-bold text-white shadow-lg"
+                  >
+                    Skip to Next Video →
+                  </button>
+                )}
+              </div>
             ) : (
               <div className="w-full h-full bg-zinc-900 flex items-center justify-center">
                 <Loader2 size={32} className="text-pink-600 animate-spin" />

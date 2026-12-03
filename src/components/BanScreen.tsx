@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAppStore } from '../store';
-import { getAppeals, saveAppeals, unbanUserStrict } from '../lib/db';
+import { getAppeals, saveAppeals, unbanUserStrict, getUserFresh, upsertUserInCache } from '../lib/db';
 import { Appeal } from '../types';
 
 export function BanScreen() {
@@ -17,6 +17,12 @@ export function BanScreen() {
 
   useEffect(() => {
     if (currentUser) {
+      getUserFresh(currentUser.id).then((fresh) => {
+        if (fresh && JSON.stringify(fresh.banStatus) !== JSON.stringify(currentUser.banStatus)) {
+          upsertUserInCache(fresh);
+          setCurrentUser(fresh);
+        }
+      }).catch(() => {});
       getAppeals().then(appeals => {
         setMyAppeals(appeals.filter(a => a.userId === currentUser.id).sort((a,b) => b.timestamp - a.timestamp));
         if (appeals.some(a => a.userId === currentUser.id && a.status === 'pending')) {
@@ -43,6 +49,8 @@ export function BanScreen() {
 
   if (!currentUser || !currentUser.banStatus || isTempExpired) return null;
 
+  const banReasonText = currentUser.banStatus.reason?.trim();
+
   const handleAppeal = async () => {
     if (!appealReason.trim()) return;
     const appeals = await getAppeals();
@@ -58,7 +66,7 @@ export function BanScreen() {
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-zinc-950 text-white flex flex-col items-center justify-center p-6">
+    <div className="fixed inset-0 z-[100] bg-zinc-950 text-white flex flex-col items-center justify-center p-6 overflow-y-auto">
       <div className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl p-8 shadow-2xl">
         <h1 className="text-3xl font-bold text-red-500 mb-2">Account Banned</h1>
         
@@ -68,9 +76,9 @@ export function BanScreen() {
               This account is linked to another banned account ({currentUser.banStatus.linkedAccount ? `@${currentUser.banStatus.linkedAccount.slice(0, 2)}******` : 'Unknown'}). 
               Please enter that account and make an appeal. If that account is not yours and not supposed to be linked, Please contact Support.
             </p>
-            <div className="p-3.5 bg-red-950/40 border border-red-800/50 rounded-xl text-red-200 text-sm">
+            <div className="p-3.5 bg-red-950/40 border border-red-800/50 rounded-xl text-red-200 text-sm whitespace-pre-wrap break-words">
               <span className="font-bold block mb-1 text-red-400">Ban Reason (Staff/Owner):</span>
-              {currentUser.banStatus.reason || 'Enforcement linkage violation.'}
+              {banReasonText || 'Enforcement linkage violation.'}
             </div>
           </div>
         ) : isTemp ? (
@@ -78,12 +86,12 @@ export function BanScreen() {
             <p className="text-zinc-300 leading-relaxed text-sm">
               Your account has been temporarily suspended until <span className="font-semibold text-white">{new Date(currentUser.banStatus.until!).toLocaleString()}</span>.
             </p>
-            <div className="p-3.5 bg-red-950/40 border border-red-800/50 rounded-xl text-red-200 text-sm">
+            <div className="p-3.5 bg-red-950/40 border border-red-800/50 rounded-xl text-red-200 text-sm whitespace-pre-wrap break-words">
               <span className="font-bold block mb-1 text-red-400">Ban Reason (Staff/Owner):</span>
-              {currentUser.banStatus.reason || 'Violation of community guidelines.'}
+              {banReasonText || 'Violation of community guidelines.'}
             </div>
             {currentUser.banStatus.stillBannedReason && (
-              <div className="p-3.5 bg-amber-950/40 border border-amber-800/50 rounded-xl text-amber-200 text-sm">
+              <div className="p-3.5 bg-amber-950/40 border border-amber-800/50 rounded-xl text-amber-200 text-sm whitespace-pre-wrap break-words">
                 <span className="font-bold block mb-1 text-amber-400">Why You Are Still Banned:</span>
                 {currentUser.banStatus.stillBannedReason}
               </div>
@@ -94,12 +102,12 @@ export function BanScreen() {
             <p className="text-zinc-300 leading-relaxed text-sm">
               Your account has been permanently suspended from CentralTok.
             </p>
-            <div className="p-3.5 bg-red-950/40 border border-red-800/50 rounded-xl text-red-200 text-sm">
+            <div className="p-3.5 bg-red-950/40 border border-red-800/50 rounded-xl text-red-200 text-sm whitespace-pre-wrap break-words">
               <span className="font-bold block mb-1 text-red-400">Ban Reason (Staff/Owner):</span>
-              {currentUser.banStatus.reason || 'Violation of community guidelines.'}
+              {banReasonText || 'Violation of community guidelines.'}
             </div>
             {currentUser.banStatus.stillBannedReason && (
-              <div className="p-3.5 bg-amber-950/40 border border-amber-800/50 rounded-xl text-amber-200 text-sm">
+              <div className="p-3.5 bg-amber-950/40 border border-amber-800/50 rounded-xl text-amber-200 text-sm whitespace-pre-wrap break-words">
                 <span className="font-bold block mb-1 text-amber-400">Why You Are Still Banned:</span>
                 {currentUser.banStatus.stillBannedReason}
               </div>

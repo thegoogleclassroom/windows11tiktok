@@ -414,7 +414,7 @@ export function Explore() {
                           {video.isYouTube && video.youtubeId ? (
                             <img src={`https://img.youtube.com/vi/${video.youtubeId}/hqdefault.jpg`} className="w-full h-full object-cover" alt="" />
                           ) : video.videoUrl ? (
-                            <video src={video.videoUrl} className="w-full h-full object-cover" />
+                            <video src={video.videoUrl} preload="metadata" className="w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                           ) : (
                             <div className="w-full h-full flex items-center justify-center bg-zinc-900">
                               <Play size={24} className="text-zinc-600" />
@@ -506,7 +506,7 @@ export function Explore() {
                     {video.isYouTube && video.youtubeId ? (
                       <img src={`https://img.youtube.com/vi/${video.youtubeId}/hqdefault.jpg`} className="w-full h-full object-cover" alt="" />
                     ) : video.videoUrl ? (
-                      <video src={video.videoUrl} className="w-full h-full object-cover" />
+                      <video src={video.videoUrl} preload="metadata" className="w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center bg-zinc-900">
                         <Play size={24} className="text-zinc-600" />

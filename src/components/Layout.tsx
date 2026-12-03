@@ -192,7 +192,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, [currentUser?.id]);
 
-  // Track account owner interactions so online status and staff last-active evidence stay accurate (quota-safe 90s throttle)
+  // Track account owner interactions so online status stays accurate without multi-minute lag
   const lastActivityWriteRef = useRef<number>(0);
   const latestInteractionRef = useRef<{ at: number; action: string }>({ at: 0, action: 'Browsing' });
   useEffect(() => {
@@ -220,7 +220,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       return 'Browsing CentralTok';
     };
 
-    const flushActivity = (actionLabel: string, minIntervalMs = 90_000) => {
+    const flushActivity = (actionLabel: string, minIntervalMs = 25_000) => {
       const now = Date.now();
       latestInteractionRef.current = { at: now, action: actionLabel };
       if (now - lastActivityWriteRef.current < minIntervalMs) return;
@@ -232,22 +232,30 @@ export function Layout({ children }: { children: React.ReactNode }) {
     };
 
     const routeAction = getRouteLabel(location.pathname);
-    flushActivity(routeAction, 45_000);
+    flushActivity(routeAction, 10_000);
 
     const onUserInteract = () => {
       const now = Date.now();
       const label = getRouteLabel(location.pathname);
       latestInteractionRef.current = { at: now, action: label };
-      flushActivity(label, 90_000);
+      flushActivity(label, 25_000);
     };
 
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden' && latestInteractionRef.current.at > 0) {
-        if (Date.now() - lastActivityWriteRef.current >= 30_000) {
-          flushActivity(latestInteractionRef.current.action, 30_000);
+      if (document.visibilityState === 'visible') {
+        flushActivity(getRouteLabel(location.pathname), 10_000);
+      } else if (document.visibilityState === 'hidden' && latestInteractionRef.current.at > 0) {
+        if (Date.now() - lastActivityWriteRef.current >= 15_000) {
+          flushActivity(latestInteractionRef.current.action, 15_000);
         }
       }
     };
+
+    const heartbeat = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        flushActivity(getRouteLabel(location.pathname), 25_000);
+      }
+    }, 25_000);
 
     window.addEventListener('pointerdown', onUserInteract, { passive: true });
     window.addEventListener('keydown', onUserInteract, { passive: true });
@@ -255,6 +263,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
+      clearInterval(heartbeat);
       window.removeEventListener('pointerdown', onUserInteract);
       window.removeEventListener('keydown', onUserInteract);
       window.removeEventListener('touchstart', onUserInteract);

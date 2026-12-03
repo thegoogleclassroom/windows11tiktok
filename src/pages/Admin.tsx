@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../store';
-import { getUsers, getReports, saveReports, resolveReport, getAppeals, saveAppeals, getAuditLogs, saveAuditLogs, addAuditLog, saveUsers, updateUser, banUserStrict, unbanUserStrict, getVideos, saveVideos, getAppSettings, saveAppSettings, subscribeToAppSettings, GlobalAppSettings, FirebaseFeatureKey, FIREBASE_FEATURE_PARTS, FIREBASE_OUTAGE_MESSAGE, saveNotifications, addNotifications, getNotifications, getAnnouncements, saveAnnouncement, deleteAnnouncement, subscribeToAnnouncements, subscribeToVerificationRequests, voteOnVerificationRequest, updateVerificationRequestStatus, updateUserVerificationStatus, subscribeToSuggestions, getVerificationRequests, updateDoc, doc, db, wipeUserFromSystem, getCentralProRequests, approveCentralProPayment, declineCentralProPayment, updateReportIntercom } from '../lib/db';
+import { getUsers, getUsersFresh, getReports, saveReports, resolveReport, getAppeals, saveAppeals, getAuditLogs, saveAuditLogs, addAuditLog, saveUsers, updateUser, banUserStrict, unbanUserStrict, getVideos, saveVideos, getAppSettings, saveAppSettings, subscribeToAppSettings, GlobalAppSettings, FirebaseFeatureKey, FIREBASE_FEATURE_PARTS, FIREBASE_OUTAGE_MESSAGE, saveNotifications, addNotifications, getNotifications, getAnnouncements, saveAnnouncement, deleteAnnouncement, subscribeToAnnouncements, subscribeToVerificationRequests, voteOnVerificationRequest, updateVerificationRequestStatus, updateUserVerificationStatus, subscribeToSuggestions, getVerificationRequests, updateDoc, doc, db, wipeUserFromSystem, getCentralProRequests, approveCentralProPayment, declineCentralProPayment, updateReportIntercom } from '../lib/db';
 import { setDoc } from 'firebase/firestore';
 import { User, Report, Appeal, AuditLog, Video, AppNotification, Announcement, VerificationRequest, AppSuggestion, CentralProRequest } from '../types';
 import { ShieldAlert, AlertTriangle, Users, FileText, CheckCircle, XCircle, Trash2, Ban, Search, Filter, RotateCcw, Loader2, Power, Gamepad2, Settings, Megaphone, Plus, Calendar, Palette, Maximize, Target, Layout as LayoutIcon, Ghost, X, Lightbulb, UserCheck, HelpCircle, Rocket, MessageCircle, Lock, Unlock, Volume2, VolumeX, Copy, Check, Eye, EyeOff, Database, Send, ExternalLink } from 'lucide-react';
@@ -125,8 +125,8 @@ export function Admin() {
     setTempBanError(null);
     try {
       if (wipeSystemCheck) {
-        await wipeUserFromSystem(tempBanModal.user.id);
-        const freshUsers = await getUsers();
+        await wipeUserFromSystem(tempBanModal.user.id, tempBanReason.trim(), currentUser!.id);
+        const freshUsers = await getUsersFresh();
         setUsers(freshUsers);
         await logAction('ban_user', tempBanModal.user.id, `SYSTEM WIPE BAN (temp): Completely wiped @${tempBanModal.user.handle} out of system. Reason: ${tempBanReason.trim()}`);
       } else {
@@ -181,6 +181,7 @@ export function Admin() {
   const [logSearch, setLogSearch] = useState('');
   const [userSearch, setUserSearch] = useState('');
   const [userActivityFilter, setUserActivityFilter] = useState<'active_first' | 'online_only' | 'newest_joined' | 'default'>('active_first');
+  const [activityNowTick, setActivityNowTick] = useState(() => Date.now());
 
   // Pin & Countdown State
   const [pinModal, setPinModal] = useState<{ isOpen: boolean; action: () => void; title: string }>({ isOpen: false, action: () => {}, title: '' });
@@ -278,6 +279,29 @@ export function Admin() {
       }, 120_000);
       return () => clearInterval(interval);
     }
+  }, [isMod, activeTab]);
+
+  useEffect(() => {
+    if (!isMod || (activeTab !== 'users' && activeTab !== 'reports')) return;
+    setActivityNowTick(Date.now());
+    const syncFreshUsers = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      getUsersFresh().then((freshUsers) => {
+        if (freshUsers.length > 0) setUsers(freshUsers);
+        setActivityNowTick(Date.now());
+      }).catch(() => {});
+    };
+    syncFreshUsers();
+    const userPoll = setInterval(syncFreshUsers, 20_000);
+    const clockTick = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        setActivityNowTick(Date.now());
+      }
+    }, 10_000);
+    return () => {
+      clearInterval(userPoll);
+      clearInterval(clockTick);
+    };
   }, [isMod, activeTab]);
 
   const handleCreateAnnouncement = async () => {
@@ -411,7 +435,13 @@ export function Admin() {
     }
     if (log.action === 'ban_user' && user) {
       const type = log.details.includes('(hwid)') ? 'hwid' : log.details.includes('(temp)') ? 'temp' : 'perm';
-      user.banStatus = { type, reason: `Redone by owner from audit log ${log.id}`, linkedAccount: type === 'hwid' ? user.handle : undefined };
+      const extractedReason = log.details.split('Reason: ')[1]?.trim();
+      user.banStatus = {
+        type,
+        reason: extractedReason || `Redone by owner from audit log ${log.id}`,
+        linkedAccount: type === 'hwid' ? user.handle : undefined,
+        bannedAt: Date.now()
+      };
     }
     if (log.action === 'report_accepted' && report) report.status = 'accepted';
     if (log.action === 'report_rejected' && report) report.status = 'rejected';
@@ -607,8 +637,8 @@ export function Admin() {
       title, 
       async (reason, shouldWipe) => {
         if (shouldWipe) {
-          await wipeUserFromSystem(user.id);
-          const freshUsers = await getUsers();
+          await wipeUserFromSystem(user.id, reason.trim(), currentUser!.id);
+          const freshUsers = await getUsersFresh();
           setUsers(freshUsers);
           await logAction('ban_user', user.id, `SYSTEM WIPE BAN (${type}): Completely wiped @${user.handle} out of system. Reason: ${reason}`);
           return;
@@ -1026,13 +1056,13 @@ export function Admin() {
                               Joined {formatJoinDate(repUser)}
                             </span>
                             <span className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${
-                              isUserOnline(repUser)
+                              isUserOnline(repUser, activityNowTick)
                                 ? 'bg-emerald-500/15 text-emerald-500'
                                 : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'
                             }`}>
-                              {isUserOnline(repUser)
+                              {isUserOnline(repUser, activityNowTick)
                                 ? 'Online now'
-                                : `Last active: ${formatLastActive(repUser.lastActive)}`}
+                                : `Last active: ${formatLastActive(repUser.lastActive, activityNowTick)}`}
                             </span>
                           </>
                         )}
@@ -1095,7 +1125,7 @@ export function Admin() {
           )}
 
           {activeTab === 'users' && (() => {
-            const now = Date.now();
+            const now = activityNowTick;
             const onlineCount = users.filter(u => isUserOnline(u, now)).length;
             const activeTodayCount = users.filter(u => typeof u.lastActive === 'number' && now - u.lastActive <= 86_400_000).length;
             const filteredUsers = users
@@ -1266,7 +1296,7 @@ export function Admin() {
                           )}
                           {!u.banStatus && u.role !== 'owner' && (
                             <>
-                              <button onClick={() => { setTempBanModal({ isOpen: true, user: u }); setTempBanAmount(7); setTempBanUnit('days'); setTempBanReason(''); setTempBanError(null); }} className="px-2 py-1 bg-yellow-500/20 text-yellow-600 dark:text-yellow-400 font-semibold rounded text-xs hover:bg-yellow-500/30">
+                              <button onClick={() => { setTempBanModal({ isOpen: true, user: u }); setTempBanAmount(7); setTempBanUnit('days'); setTempBanReason(''); setTempBanError(null); setWipeSystemCheck(false); }} className="px-2 py-1 bg-yellow-500/20 text-yellow-600 dark:text-yellow-400 font-semibold rounded text-xs hover:bg-yellow-500/30">
                                 7d Ban
                               </button>
                               <button onClick={() => applyBan(u, 'perm')} className="px-2 py-1 bg-red-500/20 text-red-600 dark:text-red-400 font-semibold rounded text-xs hover:bg-red-500/30">
@@ -3183,8 +3213,9 @@ export function Admin() {
             <div className="flex gap-3">
               <button 
                 onClick={() => {
-                  setConfirmModal({ isOpen: false, title: '', action: async () => {}, requireReason: false });
+                  setConfirmModal({ isOpen: false, title: '', action: async () => {}, requireReason: false, loading: false, error: null });
                   setActionReason('');
+                  setWipeSystemCheck(false);
                 }}
                 disabled={confirmModal.loading}
                 className="flex-1 py-3 font-semibold bg-zinc-200 dark:bg-zinc-800 rounded-xl hover:bg-zinc-300 dark:hover:bg-zinc-700 transition-colors"
@@ -3299,7 +3330,7 @@ export function Admin() {
 
             <div className="flex gap-3">
               <button 
-                onClick={() => { setTempBanModal({ isOpen: false, user: null }); setTempBanError(null); }}
+                onClick={() => { setTempBanModal({ isOpen: false, user: null }); setTempBanError(null); setTempBanReason(''); setWipeSystemCheck(false); }}
                 disabled={tempBanLoading}
                 className="flex-1 py-3 font-semibold bg-zinc-200 dark:bg-zinc-800 rounded-xl hover:bg-zinc-300 dark:hover:bg-zinc-700 transition-colors"
               >
