@@ -177,6 +177,18 @@ export function Admin() {
   const [spaceWebhookSending, setSpaceWebhookSending] = useState(false);
   const [spaceWebhookStatus, setSpaceWebhookStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [copiedSecretName, setCopiedSecretName] = useState<'public' | 'dev' | null>(null);
+  const isStaticGithubPages = typeof window !== 'undefined' && window.location.hostname.endsWith('github.io');
+  const [spaceWebhookHealth, setSpaceWebhookHealth] = useState<{
+    checked: boolean;
+    staticHost: boolean;
+    publicConfigured: boolean;
+    devConfigured: boolean;
+  }>({
+    checked: isStaticGithubPages,
+    staticHost: isStaticGithubPages,
+    publicConfigured: false,
+    devConfigured: false,
+  });
   
   const [logSearch, setLogSearch] = useState('');
   const [userSearch, setUserSearch] = useState('');
@@ -269,6 +281,29 @@ export function Admin() {
       }
     }
   };
+
+  useEffect(() => {
+    if (!isOwner || isStaticGithubPages) return;
+    let active = true;
+    fetch('/api/google-space-webhook/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setSpaceWebhookHealth({
+          checked: true,
+          staticHost: false,
+          publicConfigured: Boolean(data.publicConfigured),
+          devConfigured: Boolean(data.devConfigured),
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setSpaceWebhookHealth((prev) => ({ ...prev, checked: true, staticHost: true }));
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOwner, isStaticGithubPages]);
 
   useEffect(() => {
     if (isMod && activeTab === 'centralpro') {
@@ -1416,6 +1451,14 @@ export function Admin() {
                     type="button"
                     disabled={filteredLogs.length === 0 || spaceWebhookSending}
                     onClick={async () => {
+                      if (isStaticGithubPages) {
+                        setSpaceWebhookStatus({
+                          type: 'error',
+                          message:
+                            'Static GitHub Pages has no backend server to send manual browser webhooks (which would return HTTP 405). Your GitHub Actions secrets still dispatch repo commits automatically on push—open Admin on the AI Studio server URL for live manual sends.',
+                        });
+                        return;
+                      }
                       setSpaceWebhookSending(true);
                       setSpaceWebhookStatus(null);
                       try {
@@ -1442,7 +1485,10 @@ export function Admin() {
                         if (!res.ok) {
                           setSpaceWebhookStatus({
                             type: 'error',
-                            message: data?.error || `Webhook failed (${res.status}).`,
+                            message:
+                              res.status === 405
+                                ? 'Manual webhook sending is unavailable on static hosting (HTTP 405—no backend server here). Your GitHub Actions secrets still run automatically on push/deploy; use the AI Studio server URL for manual sends.'
+                                : data?.error || `Webhook failed (${res.status}).`,
                           });
                         } else {
                           setSpaceWebhookStatus({
@@ -2687,8 +2733,24 @@ export function Admin() {
                         <span className="text-emerald-400 font-bold">CentralTok Dev - Updates</span> (full developer commits, filenames &amp; diffs).
                       </p>
                     </div>
-                    <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0 self-start">
-                      Dual Hooks Active
+                    <span
+                      className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border shrink-0 self-start ${
+                        isStaticGithubPages || spaceWebhookHealth.staticHost
+                          ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                          : spaceWebhookHealth.checked && !spaceWebhookHealth.publicConfigured && !spaceWebhookHealth.devConfigured
+                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                          : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                      }`}
+                    >
+                      {isStaticGithubPages || spaceWebhookHealth.staticHost
+                        ? 'GitHub Actions Auto-Hook'
+                        : spaceWebhookHealth.checked
+                        ? spaceWebhookHealth.publicConfigured && spaceWebhookHealth.devConfigured
+                          ? 'Dual Hooks Active'
+                          : spaceWebhookHealth.publicConfigured || spaceWebhookHealth.devConfigured
+                          ? '1 Server Hook Active'
+                          : 'AI Studio Secrets Needed'
+                        : 'Dual Hooks Active'}
                     </span>
                   </div>
 
@@ -2788,6 +2850,22 @@ export function Admin() {
                         </button>
                       ))}
                     </div>
+                    {isStaticGithubPages && (
+                      <div className="bg-sky-500/10 border border-sky-500/30 rounded-xl p-3 text-[11px] text-sky-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <p className="leading-relaxed">
+                          <span className="font-bold text-white">Note about GitHub Pages:</span> Static GitHub Pages has no backend server, so clicking Send Update here cannot reach <span className="font-mono">/api/google-space-webhook</span> (HTTP 405). Your GitHub Actions secrets still run automatically on every push—or click <span className="font-semibold text-white">Run Workflow</span> on GitHub to send a test message, or use the AI Studio app URL for instant sends.
+                        </p>
+                        <a
+                          href="https://github.com/thegoogleclassroom/windows11tiktok/actions/workflows/deploy.yml"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] inline-flex items-center gap-1.5 shrink-0 self-start sm:self-center transition-colors"
+                        >
+                          <span>Open GitHub Workflow</span>
+                          <ExternalLink size={12} />
+                        </a>
+                      </div>
+                    )}
                     <div className="flex flex-col sm:flex-row gap-2.5">
                       <input
                         type="text"
@@ -2800,6 +2878,14 @@ export function Admin() {
                         type="button"
                         disabled={spaceWebhookSending || !spaceWebhookSummary.trim()}
                         onClick={async () => {
+                          if (isStaticGithubPages) {
+                            setSpaceWebhookStatus({
+                              type: 'error',
+                              message:
+                                'GitHub Pages is static hosting (no backend server), so browser POST requests return HTTP 405 even when your GitHub secrets are set. Your GitHub secrets run automatically on push or via GitHub Actions → Run workflow; open Admin on the AI Studio server URL to send live tests from this button.',
+                            });
+                            return;
+                          }
                           setSpaceWebhookSending(true);
                           setSpaceWebhookStatus(null);
                           try {
@@ -2821,7 +2907,10 @@ export function Admin() {
                             if (!res.ok) {
                               setSpaceWebhookStatus({
                                 type: 'error',
-                                message: data?.error || `Request failed (${res.status}). Configure GOOGLE_CHAT_PUBLIC_WEBHOOK_URL and GOOGLE_CHAT_DEV_WEBHOOK_URL in secrets.`
+                                message:
+                                  res.status === 405
+                                    ? 'This host is static-only (HTTP 405 on POST /api/google-space-webhook). Your GitHub Actions secrets still work automatically during deploys—use the AI Studio server URL or GitHub Actions Run workflow to send a manual test.'
+                                    : data?.error || `Request failed (${res.status}). Configure GOOGLE_CHAT_PUBLIC_WEBHOOK_URL and GOOGLE_CHAT_DEV_WEBHOOK_URL in AI Studio server secrets.`
                               });
                             } else {
                               const sentTo = Array.isArray(data?.spaces) && data.spaces.length ? data.spaces.join(' & ') : 'Google Chat';

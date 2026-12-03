@@ -44,7 +44,7 @@ async function startServer() {
 
   const OWNER_NAME = "Darden Network";
 
-  app.get("/api/google-space-webhook/status", (req, res) => {
+  const handleGoogleSpaceStatus = (_req: express.Request, res: express.Response) => {
     const publicConfigured = Boolean((process.env.GOOGLE_CHAT_PUBLIC_WEBHOOK_URL || "").trim());
     const devConfigured = Boolean((process.env.GOOGLE_CHAT_DEV_WEBHOOK_URL || process.env.GOOGLE_CHAT_WEBHOOK_URL || "").trim());
     res.json({
@@ -54,9 +54,12 @@ async function startServer() {
       publicSpaceName: "CentralTok Updates",
       devSpaceName: "CentralTok Dev - Updates",
     });
-  });
+  };
 
-  app.post("/api/google-space-webhook", async (req, res) => {
+  app.get("/api/google-space-webhook/status", handleGoogleSpaceStatus);
+  app.get("*/api/google-space-webhook/status", handleGoogleSpaceStatus);
+
+  const handleGoogleSpaceWebhook = async (req: express.Request, res: express.Response) => {
     try {
       const {
         title = "CentralTok Site Updated",
@@ -451,7 +454,10 @@ async function startServer() {
       console.error("Google Space webhook error:", error);
       res.status(500).json({ error: error?.message || "Failed to send Google Space webhook." });
     }
-  });
+  };
+
+  app.post("/api/google-space-webhook", handleGoogleSpaceWebhook);
+  app.post("*/api/google-space-webhook", handleGoogleSpaceWebhook);
 
   const handleChat = async (req: express.Request, res: express.Response) => {
     if (req.method === 'GET') {
