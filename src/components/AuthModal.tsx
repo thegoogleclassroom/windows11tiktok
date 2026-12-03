@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { useAppStore } from '../store';
-import { getUsers, saveUsers, updateUser, getUserByEmail, getUserFresh, isReadQuotaBlocked, upsertUserInCache } from '../lib/db';
+import { saveUsers, updateUser, getUserByEmail, getUserFresh, getBannedUserByDeviceId, isReadQuotaBlocked, upsertUserInCache } from '../lib/db';
 import { User } from '../types';
 import { signInWithGoogle, signInAsGuest } from '../lib/firebase';
 import { Loader2, HelpCircle, X, ChevronRight, Mail, KeyRound, CheckCircle2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { getDeviceId } from '../lib/utils';
+
+const QUOTA_AUTH_ERROR =
+  'Daily database read quota is currently full. New account verification and uncached sign-ins will resume after the daily reset.';
 
 export function AuthModal({ onClose }: { onClose: () => void }) {
   const { setCurrentUser } = useAppStore();
@@ -18,10 +21,7 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
 
   const syncUserToDb = async (email: string, displayName: string | null, photoURL: string | null) => {
     const normalizedEmail = email.trim().toLowerCase();
-    const users = await getUsers();
-    const matchedUser =
-      users.find(u => u.email?.toLowerCase() === normalizedEmail) ||
-      (await getUserByEmail(email));
+    const matchedUser = await getUserByEmail(email);
     const existingUser = matchedUser
       ? ((await getUserFresh(matchedUser.id)) || matchedUser)
       : null;
@@ -50,9 +50,7 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
     }
 
     if (isReadQuotaBlocked()) {
-      throw new Error(
-        'Unable to verify account right now. Please try again in a moment.'
-      );
+      throw new Error(QUOTA_AUTH_ERROR);
     }
 
     const createdAtNow = Date.now();
@@ -73,7 +71,7 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
       lastAction: 'Joined CentralTok',
     };
 
-    const linkedBan = users.find(user => user.deviceId === deviceId && user.banStatus);
+    const linkedBan = await getBannedUserByDeviceId(deviceId);
     if (linkedBan) {
       const baseReason = linkedBan.banStatus?.reason?.trim();
       newUser.banStatus = {
@@ -86,7 +84,7 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
     }
     
     upsertUserInCache(newUser);
-    await saveUsers([...users, newUser]);
+    await saveUsers([newUser]);
     return newUser;
   };
 
@@ -108,19 +106,15 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
     setLoading(true);
     
     try {
-      if (email === 'zaellacruze1@gmail.com' && password === 'nohorse') {
+      if (trimmedEmail === 'zaellacruze1@gmail.com' && password === 'nohorse') {
         await signInAsGuest();
-        const user = await syncUserToDb(email, 'Zaella Cruze', null);
+        const user = await syncUserToDb(trimmedEmail, 'Zaella Cruze', null);
         setCurrentUser(user);
         onClose();
         return;
       }
       
-      const users = await getUsers();
-      const normalizedEmail = email.trim().toLowerCase();
-      const matchedUser =
-        users.find(u => u.email?.toLowerCase() === normalizedEmail) ||
-        (await getUserByEmail(email));
+      const matchedUser = await getUserByEmail(trimmedEmail);
 
       if (isSignUp) {
         if (matchedUser) {
@@ -128,13 +122,18 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
           setLoading(false);
           return;
         }
-        const newUser = await syncUserToDb(email, null, null);
+        if (isReadQuotaBlocked()) {
+          setError(QUOTA_AUTH_ERROR);
+          setLoading(false);
+          return;
+        }
+        const newUser = await syncUserToDb(trimmedEmail, null, null);
         setCurrentUser(newUser);
         onClose();
       } else {
         if (!matchedUser) {
           if (isReadQuotaBlocked()) {
-            setError('Unable to verify account right now. Please try again in a moment.');
+            setError(QUOTA_AUTH_ERROR);
           } else {
             setError('User not found. Please sign up or use Google Sign-in.');
           }

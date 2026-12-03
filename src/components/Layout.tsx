@@ -277,14 +277,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
       // Guest online arrival check
       const checkGuestAnnouncements = async () => {
         try {
-          const [allUsers, allPosts] = await Promise.all([getUsers(), getFAQPosts()]);
+          const lastCheck = Number(sessionStorage.getItem('ct_guest_forum_checked_at') || '0');
+          if (Date.now() - lastCheck < 10 * 60_000) return;
+          sessionStorage.setItem('ct_guest_forum_checked_at', String(Date.now()));
+          const allPosts = await getFAQPosts();
           if (allPosts.length > 0) {
             const latestPost = allPosts.sort((a, b) => b.timestamp - a.timestamp)[0];
             const isRecent = Date.now() - latestPost.timestamp < 1000 * 60 * 60 * 24;
             const seenKey = `ct_guest_seen_post_${latestPost.id}`;
             if (isRecent && !localStorage.getItem(seenKey) && !sessionStorage.getItem(seenKey)) {
               sessionStorage.setItem(seenKey, 'true');
-              const author = allUsers.find(u => u.id === latestPost.authorId);
+              const author = getCachedUserById(latestPost.authorId) || (await getUser(latestPost.authorId));
               setForumToast({
                 id: latestPost.id,
                 title: latestPost.title,

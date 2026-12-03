@@ -131,13 +131,17 @@ export const updateUserGhostMode = async (userId: string, isGhostMode: boolean) 
 };
 
 export const subscribeToAnnouncements = (callback: (announcements: Announcement[]) => void) => {
+  if (isReadQuotaBlocked()) {
+    callback(getCachedCollection<Announcement>('announcements'));
+    return () => {};
+  }
   return onSnapshot(collection(db, 'announcements'), (snapshot) => {
     const announcements = snapshot.docs.map(doc => doc.data() as Announcement);
+    setCachedCollection('announcements', announcements, true);
     callback(announcements);
   }, (err) => {
-    if (!isQuotaError(err)) {
-      console.error("Announcement subscription error:", err);
-    }
+    handleWriteQuotaError(err, 'read');
+    callback(getCachedCollection<Announcement>('announcements'));
   });
 };
 
@@ -230,7 +234,7 @@ if (typeof window !== 'undefined') {
 }
 
 const COLLECTION_TTL_MS: Record<string, number> = {
-  users: 60_000,
+  users: 10 * 60_000,
   videos: 10 * 60_000,
   stories: 5 * 60_000,
   announcements: 15 * 60_000,
@@ -242,10 +246,10 @@ const COLLECTION_TTL_MS: Record<string, number> = {
   reports: 5 * 60_000,
   appeals: 5 * 60_000,
   audit_logs: 5 * 60_000,
-  messages: 3 * 60_000,
+  messages: 5 * 60_000,
   notifications: 5 * 60_000,
   group_chats: 5 * 60_000,
-  user_statuses: 2 * 60_000,
+  user_statuses: 5 * 60_000,
 };
 
 const getCollectionTtl = (collName: string) => COLLECTION_TTL_MS[collName] ?? 120_000;
@@ -900,6 +904,24 @@ export const getUserByEmail = async (email: string): Promise<User | null> => {
       return userData;
     }
     return cachedMatch || null;
+  } catch (err) {
+    handleWriteQuotaError(err, 'read');
+    return cachedMatch || null;
+  }
+};
+export const getBannedUserByDeviceId = async (deviceId: string): Promise<User | null> => {
+  if (!deviceId) return null;
+  const cachedMatch = getCachedCollection<User>('users').find(
+    u => u.deviceId === deviceId && Boolean(u.banStatus)
+  );
+  if (cachedMatch || isReadQuotaBlocked()) {
+    return cachedMatch || null;
+  }
+  try {
+    const snap = await getDocs(query(collection(db, 'users'), where('deviceId', '==', deviceId), limit(5)));
+    const usersOnDevice = snap.docs.map(d => d.data() as User);
+    if (usersOnDevice.length > 0) upsertCachedCollection('users', usersOnDevice);
+    return usersOnDevice.find(u => Boolean(u.banStatus)) || null;
   } catch (err) {
     handleWriteQuotaError(err, 'read');
     return cachedMatch || null;
@@ -3092,19 +3114,18 @@ export const subscribeToLiveStreams = (callback: (streams: LiveStream[]) => void
     if (fallbackTimer || stopped) return;
     fallbackTimer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (isReadQuotaBlocked()) return;
       void pollViaRest();
-    }, 12_000);
+    }, 30_000);
   };
 
-  // Immediate REST check ensures streams appear immediately even if WebChannel stalls on home WiFi
-  void pollViaRest();
-
-  // If onSnapshot stalls silently on home WiFi without calling error callback, start periodic REST polling
+  // If onSnapshot stalls silently on home WiFi without calling error callback, fall back to REST polling
   const stallAssist = setTimeout(() => {
-    if (!stopped && !receivedServerSnap) {
+    if (!stopped && !receivedServerSnap && !isReadQuotaBlocked()) {
+      void pollViaRest();
       startFallbackPolling();
     }
-  }, 3500);
+  }, 4000);
 
   const q = query(collection(db, 'watch_parties'), where('status', '==', 'live'));
   const unsub = onSnapshot(q, (snap) => {

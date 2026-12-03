@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, Video, AppNotification } from './types';
-import { getUsers, getVideos, initDb, handleWriteQuotaError, getCachedUserById, upsertUserInCache, getUserFresh } from './lib/db';
+import { getUsers, getVideos, initDb, handleWriteQuotaError, getCachedUserById, upsertUserInCache, getUserFresh, isReadQuotaBlocked } from './lib/db';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from './lib/firebase';
 
@@ -112,7 +112,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let receivedServerSnap = false;
 
     const verifyUserFromServer = async (uid: string, minGapMs = 0) => {
-      if (!uid || cancelled) return;
+      if (!uid || cancelled || isReadQuotaBlocked()) return;
       const now = Date.now();
       if (minGapMs > 0 && now - lastVerifyAt < minGapMs) return;
       lastVerifyAt = now;
@@ -131,8 +131,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (fallbackPoll || cancelled) return;
       fallbackPoll = setInterval(() => {
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-        void verifyUserFromServer(uid, 10_000);
-      }, 12_000);
+        if (isReadQuotaBlocked()) return;
+        void verifyUserFromServer(uid, 40_000);
+      }, 45_000);
     };
 
     const loadData = async () => {
@@ -145,15 +146,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setCurrentUser(cachedUser);
           setIsLoading(false);
         }
-        // Immediately verify against server so bans/role updates are never masked by stale local cache on home WiFi
-        void verifyUserFromServer(currentUserId, 0);
 
-        // If onSnapshot stalls silently without firing err, start lightweight server ban polling
+        // Only fall back to REST/getUserFresh if onSnapshot hasn't delivered a server snapshot within 4s
         stallAssist = setTimeout(() => {
           if (!cancelled && !receivedServerSnap) {
+            void verifyUserFromServer(currentUserId, 15_000);
             startFallbackPolling(currentUserId);
           }
-        }, 3500);
+        }, 4000);
 
         // Subscribe to user document in real-time
         try {
@@ -206,9 +206,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const onReconnectOrFocus = () => {
       const rawUserId = localStorage.getItem('currentUserId');
       const uid = rawUserId && rawUserId !== 'undefined' && rawUserId !== 'null' ? rawUserId.trim() : '';
-      if (!uid) return;
+      if (!uid || isReadQuotaBlocked()) return;
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      void verifyUserFromServer(uid, 8_000);
+      // Only manually poll if real-time listener has not synced from server recently
+      if (!receivedServerSnap || Date.now() - lastServerApplyAt > 60_000) {
+        void verifyUserFromServer(uid, 60_000);
+      }
     };
 
     window.addEventListener('online', onReconnectOrFocus);
