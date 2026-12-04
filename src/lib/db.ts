@@ -1,4 +1,4 @@
-import { collection, doc, getDocs, getDocsFromServer, setDoc, updateDoc, writeBatch, arrayUnion, arrayRemove, getDoc, getDocFromServer, onSnapshot, deleteDoc, deleteField, increment, query, where, limit } from 'firebase/firestore';
+import { collection, doc, getDocs, getDocsFromServer, setDoc, updateDoc, writeBatch, arrayUnion, arrayRemove, getDoc, getDocFromServer, onSnapshot, deleteDoc, deleteField, increment, query, where, limit, disableNetwork, enableNetwork } from 'firebase/firestore';
 import { db, auth, firebaseRestConfig } from './firebase';
 export { db, doc, updateDoc, getDoc };
 import { User, Video, Message, AppNotification, Report, Appeal, AuditLog, Comment, Story, FAQCategory, FAQPost, ForumEditRequest, GroupChat, UserStatus, GameData, WatchParty, Announcement, Call, VerificationRequest, AppSuggestion, SneakPeek, CentralProRequest, LiveStream, LiveRtcSignal } from '../types';
@@ -220,7 +220,15 @@ let readQuotaBlockedUntil = getStoredTimestamp(READ_QUOTA_KEY);
 let writeQuotaBlockedUntil = getStoredTimestamp(WRITE_QUOTA_KEY);
 let consecutiveReadQuotaHits = 0;
 
+const isBrowserOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+
 if (typeof window !== 'undefined') {
+  if (isBrowserOffline()) {
+    void disableNetwork(db).catch(() => {});
+  }
+  window.addEventListener('offline', () => {
+    void disableNetwork(db).catch(() => {});
+  });
   window.addEventListener('online', () => {
     // Switching networks (e.g. school WiFi -> home WiFi) should retry Firestore cleanly
     readQuotaBlockedUntil = 0;
@@ -230,6 +238,7 @@ if (typeof window !== 'undefined') {
       localStorage.removeItem(READ_QUOTA_KEY);
       localStorage.removeItem(WRITE_QUOTA_KEY);
     } catch {}
+    void enableNetwork(db).catch(() => {});
   });
 }
 
@@ -333,6 +342,9 @@ const appendRestKey = (url: string) => {
 };
 
 const restFetchWithRetry = async (url: string, init: RequestInit = {}, attempts = 2): Promise<Response> => {
+  if (isBrowserOffline()) {
+    throw new Error('Browser offline');
+  }
   let idToken = '';
   try {
     if (auth?.currentUser?.getIdToken) {
@@ -342,6 +354,9 @@ const restFetchWithRetry = async (url: string, init: RequestInit = {}, attempts 
 
   let lastErr: any;
   for (let i = 0; i < attempts; i++) {
+    if (isBrowserOffline()) {
+      throw new Error('Browser offline');
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     try {
@@ -1101,7 +1116,7 @@ export const updateUserActivity = async (userId: string, lastActive: number = Da
       }, 0);
     }
   } catch {}
-  if (isQuotaBlocked()) return;
+  if (isQuotaBlocked() || isBrowserOffline()) return;
   const cleanedPatch = deepClean(patch);
   try {
     await withTimeout(setDoc(doc(db, 'users', userId), cleanedPatch, { merge: true }), 4500);

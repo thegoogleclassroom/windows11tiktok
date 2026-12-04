@@ -223,6 +223,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     const flushActivity = (actionLabel: string, minIntervalMs = 25_000) => {
       const now = Date.now();
       latestInteractionRef.current = { at: now, action: actionLabel };
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       if (now - lastActivityWriteRef.current < minIntervalMs) return;
       lastActivityWriteRef.current = now;
       try {
