@@ -162,6 +162,17 @@ function AuthWrapper({ children }: { children: React.ReactNode }) {
 export default function App() {
   useEffect(() => {
     document.title = "Home- Classroom";
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = 'Are you sure you want to leave this tab? Your game progress or session changes may not be saved.';
+      return event.returnValue;
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
   }, []);
 
   return (
