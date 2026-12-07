@@ -255,6 +255,8 @@ export function GamesApps() {
 
   const playerContainerRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const theaterScrollRef = useRef<HTMLDivElement | null>(null);
+  const iframeObserverRef = useRef<MutationObserver | null>(null);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gridTopRef = useRef<HTMLDivElement | null>(null);
   const voterId = currentUser?.id || getGuestVoterKey();
@@ -355,16 +357,213 @@ export function GamesApps() {
     };
   }, []);
 
+  const isParentTypingFocused = () => {
+    if (showSuggestModal || gtaFlowStep === 'removed_notice') return true;
+    const active = document.activeElement;
+    if (!active) return false;
+    const tag = active.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (tag === 'INPUT') {
+      const inputType = ((active as HTMLInputElement).type || '').toLowerCase();
+      // Allow reclaiming focus from range sliders (e.g. volume), but never from text/search inputs
+      return inputType !== 'range' && inputType !== 'button' && inputType !== 'checkbox';
+    }
+    if ((active as HTMLElement).isContentEditable) return true;
+    return false;
+  };
+
+  const focusGameIframe = (force = false) => {
+    const iframe = iframeRef.current;
+    if (!iframe) return;
+    if (!force && isParentTypingFocused()) return;
+
+    try {
+      iframe.focus({ preventScroll: true });
+    } catch {
+      try {
+        iframe.focus();
+      } catch {}
+    }
+
+    try {
+      iframe.contentWindow?.focus();
+    } catch {}
+
+    try {
+      const doc = iframe.contentDocument;
+      if (!doc) return;
+      if (doc.documentElement) {
+        doc.documentElement.style.overscrollBehavior = 'contain';
+      }
+      if (doc.body) {
+        doc.body.style.overscrollBehavior = 'contain';
+      }
+      const innerActive = doc.activeElement;
+      const innerTag = innerActive?.tagName;
+      if (
+        innerTag === 'INPUT' ||
+        innerTag === 'TEXTAREA' ||
+        innerTag === 'SELECT' ||
+        (innerActive as HTMLElement | null)?.isContentEditable
+      ) {
+        return;
+      }
+      const canvas = doc.querySelector('canvas');
+      if (canvas instanceof HTMLElement) {
+        if (!canvas.hasAttribute('tabindex')) {
+          canvas.setAttribute('tabindex', '-1');
+        }
+        canvas.focus({ preventScroll: true });
+      }
+    } catch {
+      // Cross-origin iframes disallow contentDocument access silently
+    }
+  };
+
+  const attachSameOriginIframeObserver = () => {
+    if (iframeObserverRef.current) {
+      iframeObserverRef.current.disconnect();
+      iframeObserverRef.current = null;
+    }
+    const iframe = iframeRef.current;
+    if (!iframe) return;
+    try {
+      const doc = iframe.contentDocument;
+      if (!doc?.body) return;
+      if (doc.documentElement) {
+        doc.documentElement.style.overscrollBehavior = 'contain';
+      }
+      doc.body.style.overscrollBehavior = 'contain';
+
+      let focusedCanvasOnce = Boolean(doc.querySelector('canvas'));
+      const observer = new MutationObserver(() => {
+        const canvas = doc.querySelector('canvas');
+        if (canvas && !focusedCanvasOnce) {
+          focusedCanvasOnce = true;
+          focusGameIframe();
+        }
+      });
+      observer.observe(doc.body, { childList: true, subtree: true });
+      iframeObserverRef.current = observer;
+    } catch {
+      // Cross-origin iframes disallow contentDocument access
+    }
+  };
+
+  // Focus active game iframe cleanly when a game opens or changes
+  useEffect(() => {
+    if (!isGameActive || !activeGameUrl) {
+      if (iframeObserverRef.current) {
+        iframeObserverRef.current.disconnect();
+        iframeObserverRef.current = null;
+      }
+      return;
+    }
+
+    theaterScrollRef.current?.scrollTo({ top: 0 });
+    const rafId = requestAnimationFrame(() => focusGameIframe());
+    const t1 = setTimeout(() => focusGameIframe(), 150);
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(t1);
+      if (iframeObserverRef.current) {
+        iframeObserverRef.current.disconnect();
+        iframeObserverRef.current = null;
+      }
+    };
+  }, [isGameActive, activeGameUrl]);
+
+  // Prevent host scrolling / stray focus from swallowing WASD, Space, or Arrow keys during gameplay
+  useEffect(() => {
+    if (!isGameActive) return;
+
+    const GAMEPLAY_CODES = new Set([
+      'KeyW',
+      'KeyA',
+      'KeyS',
+      'KeyD',
+      'Space',
+      'ArrowUp',
+      'ArrowDown',
+      'ArrowLeft',
+      'ArrowRight',
+      'ShiftLeft',
+      'ShiftRight',
+      'KeyE',
+      'KeyQ',
+      'KeyR',
+      'KeyF',
+      'Digit1',
+      'Digit2',
+      'Digit3',
+      'Digit4',
+      'Digit5',
+      'Digit6',
+      'Digit7',
+      'Digit8',
+      'Digit9',
+    ]);
+
+    const SCROLL_KEYS = new Set([
+      'Space',
+      'ArrowUp',
+      'ArrowDown',
+      'ArrowLeft',
+      'ArrowRight',
+      'PageUp',
+      'PageDown',
+    ]);
+
+    const onCaptureKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape') return;
+      if (isParentTypingFocused()) return;
+
+      const targetEl = e.target as HTMLElement | null;
+      if (targetEl) {
+        const tag = targetEl.tagName;
+        if (tag === 'TEXTAREA' || tag === 'SELECT' || targetEl.isContentEditable) return;
+        if (tag === 'INPUT') {
+          const inputType = ((targetEl as HTMLInputElement).type || '').toLowerCase();
+          if (inputType !== 'range' && inputType !== 'button' && inputType !== 'checkbox') return;
+        }
+      }
+
+      if (document.activeElement !== iframeRef.current) {
+        if (SCROLL_KEYS.has(e.code) || SCROLL_KEYS.has(e.key)) {
+          e.preventDefault();
+        }
+        if (GAMEPLAY_CODES.has(e.code)) {
+          if (targetEl && targetEl !== document.body && typeof targetEl.blur === 'function') {
+            targetEl.blur();
+          }
+          focusGameIframe(true);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onCaptureKeyDown, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', onCaptureKeyDown, { capture: true });
+    };
+  }, [isGameActive, showSuggestModal, gtaFlowStep]);
+
   // Sync native browser Fullscreen changes (Esc key etc.)
   useEffect(() => {
     const onFullscreenChange = () => {
       if (!document.fullscreenElement) {
         setIsPlayerFullscreen(false);
       }
+      if (isGameActive) {
+        requestAnimationFrame(() => focusGameIframe());
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isPlayerFullscreen && !document.fullscreenElement) {
         setIsPlayerFullscreen(false);
+        if (isGameActive) {
+          requestAnimationFrame(() => focusGameIframe());
+        }
       }
     };
     document.addEventListener('fullscreenchange', onFullscreenChange);
@@ -373,7 +572,7 @@ export function GamesApps() {
       document.removeEventListener('fullscreenchange', onFullscreenChange);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isPlayerFullscreen]);
+  }, [isPlayerFullscreen, isGameActive]);
 
   // Apply volume & mute changes smoothly to active iframe
   useEffect(() => {
@@ -565,7 +764,8 @@ export function GamesApps() {
     }
   };
 
-  const enterFullscreen = async () => {
+  const enterFullscreen = async (e?: React.MouseEvent<HTMLButtonElement>) => {
+    e?.currentTarget.blur();
     setIsPlayerFullscreen(true);
     const el = playerContainerRef.current;
     if (el && el.requestFullscreen) {
@@ -575,15 +775,19 @@ export function GamesApps() {
         // Fallback CSS fullscreen already activated via setIsPlayerFullscreen(true)
       }
     }
+    requestAnimationFrame(() => focusGameIframe(true));
+    setTimeout(() => focusGameIframe(true), 80);
   };
 
-  const exitFullscreen = async () => {
+  const exitFullscreen = async (e?: React.MouseEvent<HTMLButtonElement>) => {
+    e?.currentTarget.blur();
     if (document.fullscreenElement) {
       try {
         await document.exitFullscreen();
       } catch {}
     }
     setIsPlayerFullscreen(false);
+    requestAnimationFrame(() => focusGameIframe(true));
   };
 
   const getPlayersForGame = (gameTitle: string) => {
@@ -703,7 +907,12 @@ export function GamesApps() {
     });
 
     return (
-      <div className="w-full h-full bg-[#0f0f10] text-zinc-100 overflow-y-auto">
+      <div
+        ref={theaterScrollRef}
+        className={`w-full h-full bg-[#0f0f10] text-zinc-100 overscroll-contain ${
+          isPlayerFullscreen ? 'overflow-hidden' : 'overflow-y-auto'
+        }`}
+      >
         <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-5 flex flex-col gap-4 min-h-full">
           {/* Top Compact Theater Navigation */}
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -730,7 +939,11 @@ export function GamesApps() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => handleCopyGameLink(activeItem)}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  handleCopyGameLink(activeItem);
+                  focusGameIframe(true);
+                }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#18181b] hover:bg-[#222226] border border-white/10 text-xs font-semibold text-zinc-200 transition-colors cursor-pointer"
               >
                 {copiedId === activeItem.id ? (
@@ -755,10 +968,15 @@ export function GamesApps() {
               <div
                 ref={playerContainerRef}
                 id="game-player-container"
+                onPointerDown={(e) => {
+                  const target = e.target as HTMLElement | null;
+                  if (target && (target.closest('button') || target.closest('input'))) return;
+                  requestAnimationFrame(() => focusGameIframe(true));
+                }}
                 className={
                   isPlayerFullscreen
-                    ? 'fixed inset-0 z-[2000] bg-black flex flex-col w-screen h-screen'
-                    : 'w-full rounded-2xl bg-[#141416] border border-white/10 overflow-hidden shadow-2xl flex flex-col'
+                    ? 'fixed inset-0 z-[2000] bg-black flex flex-col w-screen h-screen overscroll-contain'
+                    : 'w-full rounded-2xl bg-[#141416] border border-white/10 overflow-hidden shadow-2xl flex flex-col overscroll-contain'
                 }
               >
                 {/* Frosted Red Glass Exit Button (appears in Fullscreen with smooth glassy animation) */}
@@ -786,8 +1004,8 @@ export function GamesApps() {
                 <div
                   className={
                     isPlayerFullscreen
-                      ? 'flex-1 w-full h-full bg-black relative'
-                      : 'w-full aspect-video min-h-[340px] sm:min-h-[440px] lg:max-h-[68vh] bg-black relative'
+                      ? 'flex-1 w-full h-full bg-black relative overscroll-contain'
+                      : 'w-full aspect-video min-h-[340px] sm:min-h-[440px] lg:max-h-[68vh] bg-black relative overscroll-contain'
                   }
                 >
                   {activeGameUrl ? (
@@ -795,8 +1013,11 @@ export function GamesApps() {
                       ref={iframeRef}
                       id="game-iframe"
                       src={activeGameUrl}
+                      tabIndex={0}
                       onLoad={() => {
                         applyVolumeToIframe(iframeRef.current, playerVolume, isPlayerMuted);
+                        attachSameOriginIframeObserver();
+                        focusGameIframe();
                         if (activeGameUrl.includes('CentralMusic.html')) {
                           try {
                             const raw = localStorage.getItem('aura_listen_along_target');
@@ -816,8 +1037,8 @@ export function GamesApps() {
                           } catch {}
                         }
                       }}
-                      className="w-full h-full border-none block"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                      className="w-full h-full border-none block overscroll-contain"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; gamepad; fullscreen"
                       allowFullScreen
                       title={activeItem.title}
                     />
@@ -858,7 +1079,11 @@ export function GamesApps() {
                     {/* Likes */}
                     <button
                       type="button"
-                      onClick={() => toggleLikeGame(activeItem.id)}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        toggleLikeGame(activeItem.id);
+                        focusGameIframe(true);
+                      }}
                       className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer active:scale-95 ${
                         activeLikedByMe
                           ? 'bg-rose-500/15 border-rose-500/40 text-rose-400'
@@ -880,7 +1105,11 @@ export function GamesApps() {
                       <div className="flex items-center gap-2.5">
                         <button
                           type="button"
-                          onClick={() => setIsPlayerMuted((m) => !m)}
+                          onClick={(e) => {
+                            e.currentTarget.blur();
+                            setIsPlayerMuted((m) => !m);
+                            focusGameIframe(true);
+                          }}
                           aria-label={isPlayerMuted ? 'Unmute game audio' : 'Mute game audio'}
                           className="p-1.5 rounded-lg hover:bg-white/10 text-zinc-300 hover:text-white transition-colors cursor-pointer"
                         >
@@ -905,6 +1134,18 @@ export function GamesApps() {
                               setPlayerVolume(val);
                               if (val > 0 && isPlayerMuted) setIsPlayerMuted(false);
                               if (val === 0) setIsPlayerMuted(true);
+                            }}
+                            onPointerUp={(e) => {
+                              e.currentTarget.blur();
+                              focusGameIframe(true);
+                            }}
+                            onMouseUp={(e) => {
+                              e.currentTarget.blur();
+                              focusGameIframe(true);
+                            }}
+                            onTouchEnd={(e) => {
+                              e.currentTarget.blur();
+                              focusGameIframe(true);
                             }}
                             aria-label="Game volume"
                             className="w-20 sm:w-28 accent-white cursor-pointer h-1.5 bg-zinc-700 rounded-lg"

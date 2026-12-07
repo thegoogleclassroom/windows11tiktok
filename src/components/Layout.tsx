@@ -851,13 +851,19 @@ export function Layout({ children }: { children: React.ReactNode }) {
         {!isIntro && (
           <motion.div 
             id="desktop-sidebar"
+            aria-hidden={isGameActive}
+            {...(isGameActive ? ({ inert: '' } as any) : {})}
             animate={{ 
               x: isGameActive ? -256 : 0,
               width: isGameActive ? 0 : 256,
               opacity: isGameActive ? 0 : 1
             }}
             transition={{ duration: 0.5, ease: "easeInOut" }}
-            className="hidden md:flex flex-col border-r border-zinc-200/80 dark:border-zinc-800/80 p-3 shrink-0 h-full bg-white dark:bg-zinc-950 z-30 overflow-y-auto hide-scrollbar select-none"
+            className={`hidden md:flex flex-col shrink-0 h-full bg-white dark:bg-zinc-950 z-30 hide-scrollbar select-none ${
+              isGameActive
+                ? 'pointer-events-none overflow-hidden p-0 border-r-0'
+                : 'border-r border-zinc-200/80 dark:border-zinc-800/80 p-3 overflow-y-auto'
+            }`}
           >
             {/* Primary Navigation (TikTok Style) */}
             <nav className="space-y-1 pb-3 border-b border-zinc-200/80 dark:border-zinc-800/80">
@@ -1137,9 +1143,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
       {!isIntro && (
         <motion.div 
           id="mobile-bottom-nav"
+          aria-hidden={isGameActive}
+          {...(isGameActive ? ({ inert: '' } as any) : {})}
           animate={{ y: isGameActive ? 100 : 0 }}
           transition={{ duration: 0.5, ease: "easeInOut" }}
-          className="md:hidden fixed bottom-0 left-0 right-0 bg-white/85 dark:bg-[#090714]/85 backdrop-blur-2xl border-t border-zinc-200 dark:border-purple-500/20 flex items-center justify-around px-2 py-3 z-50 rounded-t-3xl shadow-[0_-10px_40px_rgba(0,0,0,0.2)]"
+          className={`md:hidden fixed bottom-0 left-0 right-0 bg-white/85 dark:bg-[#090714]/85 backdrop-blur-2xl border-t border-zinc-200 dark:border-purple-500/20 flex items-center justify-around px-2 py-3 z-50 rounded-t-3xl shadow-[0_-10px_40px_rgba(0,0,0,0.2)] ${
+            isGameActive ? 'pointer-events-none' : ''
+          }`}
         >
           <Link to="/" onClick={(e) => handleNavClick(e, '/')} className="p-2.5 relative group">
             <Home size={26} className={location.pathname === '/' ? 'text-purple-500 fill-current drop-shadow-[0_0_8px_rgba(168,85,247,0.55)]' : 'text-zinc-500'} />
