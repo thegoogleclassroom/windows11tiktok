@@ -173,10 +173,10 @@ export function Admin() {
   const [copiedInvitePin, setCopiedInvitePin] = useState(false);
   const [siteShutdownError, setSiteShutdownError] = useState('');
   const [spaceWebhookSummary, setSpaceWebhookSummary] = useState('Deployed latest GalaxyTok updates to windows11-unblocked.pages.dev.');
-  const [spaceWebhookAudience, setSpaceWebhookAudience] = useState<'both' | 'public' | 'dev'>('both');
+  const [spaceWebhookAudience, setSpaceWebhookAudience] = useState<'both' | 'public' | 'discord' | 'dev'>('both');
   const [spaceWebhookSending, setSpaceWebhookSending] = useState(false);
   const [spaceWebhookStatus, setSpaceWebhookStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [copiedSecretName, setCopiedSecretName] = useState<'public' | 'dev' | null>(null);
+  const [copiedSecretName, setCopiedSecretName] = useState<'public' | 'discord' | 'dev' | null>(null);
   const isStaticGithubPages =
     typeof window !== 'undefined' &&
     (window.location.hostname.endsWith('github.io') || window.location.hostname.endsWith('pages.dev'));
@@ -184,11 +184,13 @@ export function Admin() {
     checked: boolean;
     staticHost: boolean;
     publicConfigured: boolean;
+    discordConfigured: boolean;
     devConfigured: boolean;
   }>({
     checked: isStaticGithubPages,
     staticHost: isStaticGithubPages,
     publicConfigured: false,
+    discordConfigured: false,
     devConfigured: false,
   });
   
@@ -295,6 +297,7 @@ export function Admin() {
           checked: true,
           staticHost: false,
           publicConfigured: Boolean(data.publicConfigured),
+          discordConfigured: Boolean(data.discordConfigured),
           devConfigured: Boolean(data.devConfigured),
         });
       })
@@ -2722,17 +2725,18 @@ export function Admin() {
                   </div>
                 </div>
 
-                {/* GitHub Pages -> Google Space Webhook (GalaxyTok Developers) */}
+                {/* GitHub Pages -> Google Space & Discord Webhooks (Owner: Darden Network) */}
                 <div className="mt-8 bg-zinc-950/60 border border-emerald-500/30 rounded-3xl p-6 space-y-5">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
                       <h3 className="font-bold text-lg flex items-center gap-2 text-white">
                         <MessageCircle className="text-emerald-400" size={20} />
-                        <span>Google Chat Update Webhooks — Owner: Darden Network</span>
+                        <span>Update Webhooks (Google Chat &amp; Discord) — Owner: Darden Network</span>
                       </h3>
                       <p className="text-xs text-zinc-400 mt-1">
                         Every deploy and live update announces <span className="text-white font-bold">Owner: Darden Network</span> and routes cleanly to{' '}
-                        <span className="text-emerald-400 font-bold">GalaxyTok Updates</span> (chronological plain-English notes for users) and{' '}
+                        <span className="text-emerald-400 font-bold">GalaxyTok Updates</span>, Discord{' '}
+                        <span className="text-purple-400 font-bold">[🚀]│site-updates</span> (chronological plain-English notes), and{' '}
                         <span className="text-emerald-400 font-bold">GalaxyTok Dev - Updates</span> (full developer commits, filenames &amp; diffs).
                       </p>
                     </div>
@@ -2740,7 +2744,10 @@ export function Admin() {
                       className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border shrink-0 self-start ${
                         isStaticGithubPages || spaceWebhookHealth.staticHost
                           ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
-                          : spaceWebhookHealth.checked && !spaceWebhookHealth.publicConfigured && !spaceWebhookHealth.devConfigured
+                          : spaceWebhookHealth.checked &&
+                            !spaceWebhookHealth.publicConfigured &&
+                            !spaceWebhookHealth.discordConfigured &&
+                            !spaceWebhookHealth.devConfigured
                           ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
                           : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
                       }`}
@@ -2748,21 +2755,21 @@ export function Admin() {
                       {isStaticGithubPages || spaceWebhookHealth.staticHost
                         ? 'GitHub Actions Auto-Hook'
                         : spaceWebhookHealth.checked
-                        ? spaceWebhookHealth.publicConfigured && spaceWebhookHealth.devConfigured
-                          ? 'Dual Hooks Active'
-                          : spaceWebhookHealth.publicConfigured || spaceWebhookHealth.devConfigured
-                          ? '1 Server Hook Active'
+                        ? spaceWebhookHealth.publicConfigured && spaceWebhookHealth.discordConfigured && spaceWebhookHealth.devConfigured
+                          ? 'All 3 Hooks Active'
+                          : spaceWebhookHealth.publicConfigured || spaceWebhookHealth.discordConfigured || spaceWebhookHealth.devConfigured
+                          ? 'Server Hooks Active'
                           : 'AI Studio Secrets Needed'
-                        : 'Dual Hooks Active'}
+                        : 'Webhooks Ready'}
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                     <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-4 space-y-2">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Space 1 • Non-Admin Users</p>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Google Space 1 • Users</p>
                       <p className="font-bold text-white">GalaxyTok Updates</p>
                       <p className="text-zinc-400 leading-relaxed">
-                        Receives ordered (<span className="text-zinc-200 font-semibold">1, 2, 3...</span>) easy-to-read updates with zero file names, hashes, or dev jargon. Store its webhook URL in secret:
+                        Receives ordered (<span className="text-zinc-200 font-semibold">1, 2, 3...</span>) easy-to-read updates with zero file names or dev jargon. Store its URL in secret:
                       </p>
                       <button
                         type="button"
@@ -2779,11 +2786,32 @@ export function Admin() {
                         {copiedSecretName === 'public' ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
                       </button>
                     </div>
+                    <div className="bg-zinc-900/90 border border-purple-500/30 rounded-2xl p-4 space-y-2">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-purple-400">Discord • Users</p>
+                      <p className="font-bold text-white">[🚀]│site-updates</p>
+                      <p className="text-zinc-400 leading-relaxed">
+                        Receives the same ordered (<span className="text-zinc-200 font-semibold">1, 2, 3...</span>) plain-English updates in Discord with <span className="text-zinc-200 font-semibold">Owner: Darden Network</span>. Secret:
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try {
+                            navigator.clipboard.writeText('DISCORD_SITE_UPDATES_WEBHOOK_URL');
+                            setCopiedSecretName('discord');
+                            setTimeout(() => setCopiedSecretName(null), 2000);
+                          } catch {}
+                        }}
+                        className="mt-1 inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-700 text-purple-300 font-mono text-[11px] hover:border-purple-500 transition-colors cursor-pointer"
+                      >
+                        <span>DISCORD_SITE_UPDATES_WEBHOOK_URL</span>
+                        {copiedSecretName === 'discord' ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                      </button>
+                    </div>
                     <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-4 space-y-2">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Space 2 • Developers</p>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Google Space 2 • Devs</p>
                       <p className="font-bold text-white">GalaxyTok Dev - Updates</p>
                       <p className="text-zinc-400 leading-relaxed">
-                        Receives chronological commits, changed file lists (<span className="font-mono text-emerald-300">+/-</span> stats), full diffs, and moderation audit logs. Store its URL in secret:
+                        Receives chronological commits, changed file lists (<span className="font-mono text-emerald-300">+/-</span> stats), full diffs, and moderation audit logs. Secret:
                       </p>
                       <button
                         type="button"
@@ -2804,7 +2832,7 @@ export function Admin() {
                       <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Owner &amp; Auto Dispatch</p>
                       <p className="font-bold text-white">Owner: Darden Network</p>
                       <p className="text-zinc-400 leading-relaxed">
-                        Add both secret names to <span className="text-zinc-200 font-semibold">AI Studio Secrets</span> and{' '}
+                        Add these secret names to <span className="text-zinc-200 font-semibold">AI Studio Secrets</span> and{' '}
                         <span className="text-zinc-200 font-semibold">GitHub → Settings → Secrets → Actions</span>. Every push to{' '}
                         <span className="font-mono text-zinc-200">main</span> and live app update automatically announces{' '}
                         <span className="text-zinc-200 font-semibold">Owner: Darden Network</span>.
@@ -2818,7 +2846,7 @@ export function Admin() {
                       <div>
                         <p className="text-xs font-bold text-white">Send a Manual / Test Space Update</p>
                         <p className="text-[11px] text-zinc-400 mt-0.5">
-                          Choose which space(s) receive this message, or trigger <span className="font-mono text-zinc-200">Actions → Deploy static content to Pages</span> on GitHub.
+                          Choose which destination(s) receive this message, or trigger <span className="font-mono text-zinc-200">Actions → Deploy static content to Pages</span> on GitHub.
                         </p>
                       </div>
                       <a
@@ -2834,8 +2862,9 @@ export function Admin() {
                     <div className="flex flex-wrap items-center gap-2">
                       {(
                         [
-                          { id: 'both', label: 'Both Spaces' },
-                          { id: 'public', label: 'GalaxyTok Updates (Users)' },
+                          { id: 'both', label: 'All (Users + Discord + Dev)' },
+                          { id: 'public', label: 'Users (Google + Discord)' },
+                          { id: 'discord', label: 'Discord (#site-updates)' },
                           { id: 'dev', label: 'GalaxyTok Dev - Updates' },
                         ] as const
                       ).map((opt) => (
@@ -2913,7 +2942,7 @@ export function Admin() {
                                 message:
                                   res.status === 405
                                     ? 'This host is static-only (HTTP 405 on POST /api/google-space-webhook). Your GitHub Actions secrets still work automatically during deploys—use the AI Studio server URL or GitHub Actions Run workflow to send a manual test.'
-                                    : data?.error || `Request failed (${res.status}). Configure GOOGLE_CHAT_PUBLIC_WEBHOOK_URL and GOOGLE_CHAT_DEV_WEBHOOK_URL in AI Studio server secrets.`
+                                    : data?.error || `Request failed (${res.status}). Configure GOOGLE_CHAT_PUBLIC_WEBHOOK_URL, DISCORD_SITE_UPDATES_WEBHOOK_URL, and GOOGLE_CHAT_DEV_WEBHOOK_URL in AI Studio server secrets.`
                               });
                             } else {
                               const sentTo = Array.isArray(data?.spaces) && data.spaces.length ? data.spaces.join(' & ') : 'Google Chat';

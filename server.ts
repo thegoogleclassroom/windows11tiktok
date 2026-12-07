@@ -47,12 +47,15 @@ async function startServer() {
   const handleGoogleSpaceStatus = (_req: express.Request, res: express.Response) => {
     const publicConfigured = Boolean((process.env.GOOGLE_CHAT_PUBLIC_WEBHOOK_URL || "").trim());
     const devConfigured = Boolean((process.env.GOOGLE_CHAT_DEV_WEBHOOK_URL || process.env.GOOGLE_CHAT_WEBHOOK_URL || "").trim());
+    const discordConfigured = Boolean((process.env.DISCORD_SITE_UPDATES_WEBHOOK_URL || "").trim());
     res.json({
       owner: OWNER_NAME,
       publicConfigured,
       devConfigured,
+      discordConfigured,
       publicSpaceName: "GalaxyTok Updates",
       devSpaceName: "GalaxyTok Dev - Updates",
+      discordChannelName: "[🚀]│site-updates",
     });
   };
 
@@ -78,8 +81,8 @@ async function startServer() {
         silent = false
       } = req.body || {};
 
-      const resolvedAudience: "dev" | "public" | "both" =
-        audience === "public" || audience === "both" ? audience : "dev";
+      const resolvedAudience: "dev" | "public" | "discord" | "both" =
+        audience === "public" || audience === "discord" || audience === "both" ? audience : "dev";
 
       const devWebhookUrl = (
         process.env.GOOGLE_CHAT_DEV_WEBHOOK_URL ||
@@ -87,16 +90,21 @@ async function startServer() {
         ""
       ).trim();
       const publicWebhookUrl = (process.env.GOOGLE_CHAT_PUBLIC_WEBHOOK_URL || "").trim();
+      const discordWebhookUrl = (process.env.DISCORD_SITE_UPDATES_WEBHOOK_URL || "").trim();
 
       const wantDev = resolvedAudience === "dev" || resolvedAudience === "both";
       const wantPublic = resolvedAudience === "public" || resolvedAudience === "both";
+      const wantDiscord = resolvedAudience === "discord" || resolvedAudience === "public" || resolvedAudience === "both";
 
-      const targetHooks: Array<{ kind: "dev" | "public"; url: string; spaceName: string }> = [];
+      const targetHooks: Array<{ kind: "dev" | "public" | "discord"; url: string; spaceName: string }> = [];
       if (wantDev && devWebhookUrl) {
         targetHooks.push({ kind: "dev", url: devWebhookUrl, spaceName: "GalaxyTok Dev - Updates" });
       }
       if (wantPublic && publicWebhookUrl) {
         targetHooks.push({ kind: "public", url: publicWebhookUrl, spaceName: "GalaxyTok Updates" });
+      }
+      if (wantDiscord && discordWebhookUrl) {
+        targetHooks.push({ kind: "discord", url: discordWebhookUrl, spaceName: "Discord (#site-updates)" });
       }
 
       if (targetHooks.length === 0) {
@@ -104,15 +112,26 @@ async function startServer() {
           return res.status(200).json({ ok: false, skipped: true });
         }
         return res.status(503).json({
-          error: wantPublic && !publicWebhookUrl && !wantDev
-            ? "GOOGLE_CHAT_PUBLIC_WEBHOOK_URL is not configured in server secrets or GitHub Actions secrets."
-            : "GOOGLE_CHAT_DEV_WEBHOOK_URL / GOOGLE_CHAT_PUBLIC_WEBHOOK_URL is not configured in server secrets or GitHub Actions secrets."
+          error: resolvedAudience === "discord"
+            ? "DISCORD_SITE_UPDATES_WEBHOOK_URL is not configured in server secrets or GitHub Actions secrets."
+            : wantPublic && !publicWebhookUrl && !wantDev && !discordWebhookUrl
+            ? "GOOGLE_CHAT_PUBLIC_WEBHOOK_URL / DISCORD_SITE_UPDATES_WEBHOOK_URL is not configured in server secrets or GitHub Actions secrets."
+            : "Webhook URLs are not configured in server secrets or GitHub Actions secrets."
         });
       }
 
       for (const target of targetHooks) {
         const parsed = new URL(target.url);
-        if (parsed.protocol !== "https:" || parsed.hostname !== "chat.googleapis.com") {
+        if (target.kind === "discord") {
+          const validDiscordHost =
+            parsed.hostname === "discord.com" ||
+            parsed.hostname === "discordapp.com" ||
+            parsed.hostname === "ptb.discord.com" ||
+            parsed.hostname === "canary.discord.com";
+          if (parsed.protocol !== "https:" || !validDiscordHost || !parsed.pathname.startsWith("/api/webhooks/")) {
+            return res.status(400).json({ error: `Invalid Discord webhook URL configured for ${target.spaceName}.` });
+          }
+        } else if (parsed.protocol !== "https:" || parsed.hostname !== "chat.googleapis.com") {
           return res.status(400).json({ error: `Invalid Google Chat webhook URL configured for ${target.spaceName}.` });
         }
       }
@@ -442,6 +461,91 @@ async function startServer() {
           }
         }
         deliverySpaces.push(publicTarget.spaceName);
+      }
+
+      // 3. Discord #site-updates Webhook (Non-Admin Friendly Ordered Notes)
+      const discordTarget = targetHooks.find((t) => t.kind === "discord");
+      if (discordTarget) {
+        const cleanTitle = (sanitizeUserFacingText(publicTitle || titleStr) || "GalaxyTok Just Got Updated!").slice(0, 120);
+        const orderedItems = buildOrderedPublicList();
+        const discordDescription = orderedItems.join("\n");
+
+        const chunks: string[] = [];
+        let cur: string[] = [];
+        let curLen = 0;
+        for (const itemLine of orderedItems) {
+          const safeLine = itemLine.length > 3500 ? itemLine.slice(0, 3497) + "..." : itemLine;
+          if (cur.length > 0 && curLen + safeLine.length + 1 > 3800) {
+            chunks.push(cur.join("\n"));
+            cur = [safeLine];
+            curLen = safeLine.length;
+          } else {
+            cur.push(safeLine);
+            curLen += safeLine.length + 1;
+          }
+        }
+        if (cur.length > 0) chunks.push(cur.join("\n"));
+
+        const primaryDiscordPayload = {
+          username: "GalaxyTok Updates",
+          content: `📢 **${cleanTitle}** • Owner: **${OWNER_NAME}**\n🔗 ${safePageUrl}`,
+          embeds: [
+            {
+              title: cleanTitle,
+              url: safePageUrl,
+              description: (chunks[0] || discordDescription).slice(0, 4000),
+              color: 0xa855f7,
+              author: {
+                name: `GalaxyTok Updates • Owner: ${OWNER_NAME}`,
+              },
+              fields: [
+                {
+                  name: "Owner",
+                  value: OWNER_NAME,
+                  inline: true,
+                },
+                {
+                  name: "Live Site",
+                  value: safePageUrl,
+                  inline: true,
+                },
+              ],
+              footer: {
+                text: `Owner: ${OWNER_NAME} • #site-updates`,
+              },
+              timestamp: new Date().toISOString(),
+            },
+          ],
+        };
+
+        const discordRes = await fetch(discordTarget.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(primaryDiscordPayload),
+        });
+        if (!discordRes.ok) {
+          const errText = await discordRes.text();
+          return res.status(discordRes.status).json({ error: errText || "Discord #site-updates webhook rejected payload." });
+        }
+
+        for (let i = 1; i < chunks.length; i++) {
+          await fetch(discordTarget.url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              username: "GalaxyTok Updates",
+              embeds: [
+                {
+                  title: `${cleanTitle} (Continued ${i + 1}/${chunks.length})`,
+                  description: chunks[i].slice(0, 4000),
+                  color: 0xa855f7,
+                  footer: { text: `Owner: ${OWNER_NAME} • #site-updates` },
+                },
+              ],
+            }),
+          });
+        }
+        deliverySpaces.push(discordTarget.spaceName);
       }
 
       res.json({

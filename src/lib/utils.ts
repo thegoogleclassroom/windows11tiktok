@@ -140,7 +140,7 @@ export function formatLastActive(lastActive?: number | null, now: number = Date.
   });
 }
 
-export type GoogleSpaceAudience = 'dev' | 'public' | 'both';
+export type GoogleSpaceAudience = 'dev' | 'public' | 'discord' | 'both';
 
 export function buildGoogleSpaceWebhookPayload(opts: {
   title?: string;
@@ -217,6 +217,85 @@ export function buildGoogleSpaceWebhookPayload(opts: {
             },
           ],
         },
+      },
+    ],
+  };
+}
+
+export function buildDiscordSiteUpdatesPayload(opts: {
+  title?: string;
+  items?: string[];
+  summary?: string;
+  pageUrl?: string;
+  owner?: string;
+}) {
+  const owner = String(opts.owner || 'Darden Network').slice(0, 60);
+  const rawUrl = String(opts.pageUrl || 'https://windows11-unblocked.pages.dev/#/');
+  const safePageUrl = /^https?:\/\//i.test(rawUrl)
+    ? rawUrl
+    : 'https://windows11-unblocked.pages.dev/#/';
+
+  const sanitizeLine = (input: unknown): string =>
+    String(input ?? '')
+      .trim()
+      .replace(/`[^`]+`/g, '')
+      .replace(/\b(?:src|public|scripts|tests|\.github)\/[^\s),;]+/gi, '')
+      .replace(/\b[\w.-]+\.(?:tsx?|jsx?|html|css|scss|json|ya?ml|mjs|cjs|md)\b/gi, '')
+      .replace(/\(\s*[+-]\d+\s*\/\s*-\d+\s*(?:,?\s*[^)]*)?\)/g, '')
+      .replace(/\b[0-9a-f]{7,40}\b/g, '')
+      .replace(/\[(Added|Modified|Deleted|Renamed)\]\s*/gi, '')
+      .replace(/^\s*(?:feat|fix|chore|refactor|style|docs|build|ci)(?:\([^)]*\))?:\s*/i, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+
+  const cleanTitle = (sanitizeLine(opts.title || 'GalaxyTok Just Got Updated!') || 'GalaxyTok Just Got Updated!').slice(0, 120);
+
+  const rawLines = Array.isArray(opts.items) && opts.items.length > 0
+    ? opts.items.map((l) => sanitizeLine(l)).filter(Boolean)
+    : String(opts.summary || '')
+        .split(/\n+/)
+        .map((l) => sanitizeLine(l.replace(/^\s*(?:\d+[.)]|[-•*])\s*/, '')))
+        .filter(Boolean);
+
+  if (rawLines.length === 0) {
+    rawLines.push('Fresh updates and improvements are now live on GalaxyTok.');
+  }
+
+  const orderedLines = rawLines.map((line, i) => {
+    const clean = line.replace(/^\s*\d+[.)]\s*/, '').trim();
+    return `${i + 1}. ${clean}`;
+  });
+
+  const description = orderedLines.join('\n').slice(0, 3900);
+
+  return {
+    username: 'GalaxyTok Updates',
+    content: `📢 **${cleanTitle}** • Owner: **${owner}**\n🔗 ${safePageUrl}`,
+    embeds: [
+      {
+        title: cleanTitle,
+        url: safePageUrl,
+        description,
+        color: 0xa855f7,
+        author: {
+          name: `GalaxyTok Updates • Owner: ${owner}`,
+        },
+        fields: [
+          {
+            name: 'Owner',
+            value: owner,
+            inline: true,
+          },
+          {
+            name: 'Live Site',
+            value: safePageUrl,
+            inline: true,
+          },
+        ],
+        footer: {
+          text: `Owner: ${owner} • #site-updates`,
+        },
+        timestamp: new Date().toISOString(),
       },
     ],
   };

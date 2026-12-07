@@ -83,6 +83,7 @@ jobs:
           GOOGLE_CHAT_PUBLIC_WEBHOOK_URL: ${{ secrets.GOOGLE_CHAT_PUBLIC_WEBHOOK_URL }}
           GOOGLE_CHAT_DEV_WEBHOOK_URL: ${{ secrets.GOOGLE_CHAT_DEV_WEBHOOK_URL }}
           GOOGLE_CHAT_WEBHOOK_URL: ${{ secrets.GOOGLE_CHAT_WEBHOOK_URL }}
+          DISCORD_SITE_UPDATES_WEBHOOK_URL: ${{ secrets.DISCORD_SITE_UPDATES_WEBHOOK_URL }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
           REPO_NAME: ${{ github.repository }}
@@ -104,9 +105,10 @@ jobs:
               process.env.GOOGLE_CHAT_WEBHOOK_URL ||
               ""
             ).trim();
+            const discordWebhookUrl = (process.env.DISCORD_SITE_UPDATES_WEBHOOK_URL || "").trim();
 
-            if (!publicWebhookUrl && !devWebhookUrl) {
-              console.log("Neither GOOGLE_CHAT_PUBLIC_WEBHOOK_URL nor GOOGLE_CHAT_DEV_WEBHOOK_URL is configured; skipping.");
+            if (!publicWebhookUrl && !devWebhookUrl && !discordWebhookUrl) {
+              console.log("Neither Google Space nor Discord webhook secrets are configured; skipping.");
               process.exit(0);
             }
 
@@ -475,76 +477,155 @@ jobs:
                 console.log(`Notified GalaxyTok Dev - Updates (${1 + devFollowUps.length} message(s))!`);
               }
 
-              // 2. Public Non-Admin Space: GalaxyTok Updates
-              if (publicWebhookUrl) {
+              // 2 & 3. Public Non-Admin Updates: Google Chat (GalaxyTok Updates) + Discord (#site-updates)
+              if (publicWebhookUrl || discordWebhookUrl) {
                 const publicLines = await buildUserFriendlyNotes();
-                const publicPreview = publicLines.slice(0, 12).join("\n") +
-                  (publicLines.length > 12 ? `\n...plus ${publicLines.length - 12} more update(s) in thread` : "");
 
-                const publicPayload = {
-                  text: `📢 *GalaxyTok Updates* | Owner: ${OWNER_NAME}\n\n${publicLines.slice(0, 10).join("\n")}\n\nOpen GalaxyTok: ${pageUrl}`,
-                  cardsV2: [
-                    {
-                      cardId: `gh-pages-public-${shortSha || Date.now()}`,
-                      card: {
-                        header: {
-                          title: "GalaxyTok Just Got Updated!",
-                          subtitle: `GalaxyTok Updates • Owner: ${OWNER_NAME}`,
-                          imageUrl: "https://github.githubassets.com/favicons/favicon.png",
-                          imageType: "CIRCLE"
-                        },
-                        sections: [
-                          {
-                            header: "What's New (In Order)",
-                            widgets: [
-                              {
-                                decoratedText: {
-                                  topLabel: "Owner",
-                                  text: OWNER_NAME
-                                }
-                              },
-                              {
-                                textParagraph: {
-                                  text: escapeHtml(publicPreview).replace(/\n/g, "<br>")
-                                }
-                              }
-                            ]
+                if (publicWebhookUrl) {
+                  const publicPreview = publicLines.slice(0, 12).join("\n") +
+                    (publicLines.length > 12 ? `\n...plus ${publicLines.length - 12} more update(s) in thread` : "");
+
+                  const publicPayload = {
+                    text: `📢 *GalaxyTok Updates* | Owner: ${OWNER_NAME}\n\n${publicLines.slice(0, 10).join("\n")}\n\nOpen GalaxyTok: ${pageUrl}`,
+                    cardsV2: [
+                      {
+                        cardId: `gh-pages-public-${shortSha || Date.now()}`,
+                        card: {
+                          header: {
+                            title: "GalaxyTok Just Got Updated!",
+                            subtitle: `GalaxyTok Updates • Owner: ${OWNER_NAME}`,
+                            imageUrl: "https://github.githubassets.com/favicons/favicon.png",
+                            imageType: "CIRCLE"
                           },
-                          {
-                            widgets: [
-                              {
-                                buttonList: {
-                                  buttons: [
-                                    {
-                                      text: "Open GalaxyTok",
-                                      onClick: { openLink: { url: pageUrl } }
-                                    }
-                                  ]
+                          sections: [
+                            {
+                              header: "What's New (In Order)",
+                              widgets: [
+                                {
+                                  decoratedText: {
+                                    topLabel: "Owner",
+                                    text: OWNER_NAME
+                                  }
+                                },
+                                {
+                                  textParagraph: {
+                                    text: escapeHtml(publicPreview).replace(/\n/g, "<br>")
+                                  }
                                 }
-                              }
-                            ]
-                          }
-                        ]
+                              ]
+                            },
+                            {
+                              widgets: [
+                                {
+                                  buttonList: {
+                                    buttons: [
+                                      {
+                                        text: "Open GalaxyTok",
+                                        onClick: { openLink: { url: pageUrl } }
+                                      }
+                                    ]
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
                       }
+                    ]
+                  };
+
+                  await postWebhookMessage(publicWebhookUrl, `${baseThreadKey}-public`, publicPayload);
+
+                  if (publicLines.length > 12) {
+                    const publicFollowUps = chunkByLines(
+                      `📢 *Full List of Updates* | Owner: ${OWNER_NAME}:`,
+                      publicLines.join("\n"),
+                      3400,
+                      false
+                    );
+                    for (const msgText of publicFollowUps) {
+                      await postWebhookMessage(publicWebhookUrl, `${baseThreadKey}-public`, { text: msgText });
                     }
-                  ]
-                };
-
-                await postWebhookMessage(publicWebhookUrl, `${baseThreadKey}-public`, publicPayload);
-
-                if (publicLines.length > 12) {
-                  const publicFollowUps = chunkByLines(
-                    `📢 *Full List of Updates* | Owner: ${OWNER_NAME}:`,
-                    publicLines.join("\n"),
-                    3400,
-                    false
-                  );
-                  for (const msgText of publicFollowUps) {
-                    await postWebhookMessage(publicWebhookUrl, `${baseThreadKey}-public`, { text: msgText });
                   }
+
+                  console.log(`Notified GalaxyTok Updates (Owner: ${OWNER_NAME})!`);
                 }
 
-                console.log(`Notified GalaxyTok Updates (Owner: ${OWNER_NAME})!`);
+                if (discordWebhookUrl) {
+                  const discordChunks = [];
+                  let cur = [];
+                  let curLen = 0;
+                  for (const line of publicLines) {
+                    const safeLine = line.length > 3500 ? line.slice(0, 3497) + "..." : line;
+                    if (cur.length > 0 && curLen + safeLine.length + 1 > 3800) {
+                      discordChunks.push(cur.join("\n"));
+                      cur = [safeLine];
+                      curLen = safeLine.length;
+                    } else {
+                      cur.push(safeLine);
+                      curLen += safeLine.length + 1;
+                    }
+                  }
+                  if (cur.length > 0) discordChunks.push(cur.join("\n"));
+
+                  const primaryDiscordRes = await fetch(discordWebhookUrl, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      username: "GalaxyTok Updates",
+                      content: `📢 **GalaxyTok Just Got Updated!** • Owner: **${OWNER_NAME}**\n🔗 ${pageUrl}`,
+                      embeds: [
+                        {
+                          title: "GalaxyTok Just Got Updated!",
+                          url: pageUrl,
+                          description: (discordChunks[0] || publicLines.join("\n")).slice(0, 4000),
+                          color: 0xa855f7,
+                          author: {
+                            name: `GalaxyTok Updates • Owner: ${OWNER_NAME}`
+                          },
+                          fields: [
+                            { name: "Owner", value: OWNER_NAME, inline: true },
+                            { name: "Live Site", value: pageUrl, inline: true }
+                          ],
+                          footer: {
+                            text: `Owner: ${OWNER_NAME} • #site-updates`
+                          },
+                          timestamp: new Date().toISOString()
+                        }
+                      ]
+                    })
+                  });
+                  if (!primaryDiscordRes.ok) {
+                    const errBody = await primaryDiscordRes.text();
+                    console.error("Discord #site-updates webhook failed:", primaryDiscordRes.status, errBody);
+                    process.exit(1);
+                  }
+
+                  for (let i = 1; i < discordChunks.length; i++) {
+                    const followRes = await fetch(discordWebhookUrl, {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        username: "GalaxyTok Updates",
+                        embeds: [
+                          {
+                            title: `GalaxyTok Updates (${i + 1}/${discordChunks.length})`,
+                            description: discordChunks[i].slice(0, 4000),
+                            color: 0xa855f7,
+                            footer: { text: `Owner: ${OWNER_NAME} • #site-updates` }
+                          }
+                        ]
+                      })
+                    });
+                    if (!followRes.ok) {
+                      const errBody = await followRes.text();
+                      console.error("Discord #site-updates follow-up failed:", followRes.status, errBody);
+                      process.exit(1);
+                    }
+                  }
+
+                  console.log(`Notified Discord #site-updates (Owner: ${OWNER_NAME})!`);
+                }
               }
             })();
           EOF

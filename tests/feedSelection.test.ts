@@ -9,6 +9,7 @@ import {
   isUserOnline,
   formatLastActive,
   buildGoogleSpaceWebhookPayload,
+  buildDiscordSiteUpdatesPayload,
   toFirestoreFields,
   fromFirestoreFields,
 } from '../src/lib/utils.ts';
@@ -101,6 +102,24 @@ describe('Google Space Webhook Payload (Owner: Darden Network)', () => {
       summaryWidget.textParagraph.text,
       'Line 1 &amp; &lt;script&gt;alert(1)&lt;/script&gt;<br>Line 2'
     );
+  });
+
+  it('builds a clean Discord #site-updates embed announcing Owner: Darden Network without filenames', () => {
+    const discordPayload = buildDiscordSiteUpdatesPayload({
+      title: 'feat: GalaxyTok V3 launch',
+      summary: 'Updated src/pages/Home.tsx with intro animations\nFixed VixSrc streaming in Cinema.html',
+      pageUrl: 'https://windows11-unblocked.pages.dev/#/',
+    });
+
+    assert.equal(discordPayload.username, 'GalaxyTok Updates');
+    assert.ok(discordPayload.content.includes('Owner: **Darden Network**'));
+    assert.equal(discordPayload.embeds.length, 1);
+    const embed = discordPayload.embeds[0];
+    assert.equal(embed.title, 'GalaxyTok V3 launch');
+    assert.ok(embed.description.startsWith('1. Updated with intro animations'));
+    assert.ok(!embed.description.includes('src/pages/Home.tsx'));
+    assert.ok(!embed.description.includes('Cinema.html'));
+    assert.equal(embed.footer.text, 'Owner: Darden Network • #site-updates');
   });
 });
 
