@@ -1,4 +1,4 @@
-import { collection, doc, getDocs, getDocsFromServer, setDoc, updateDoc, writeBatch, arrayUnion, arrayRemove, getDoc, getDocFromServer, onSnapshot, deleteDoc, deleteField, increment, query, where, limit, disableNetwork, enableNetwork } from 'firebase/firestore';
+import { collection, doc, getDocs, getDocsFromServer, setDoc, updateDoc, writeBatch, arrayUnion, arrayRemove, getDoc, getDocFromServer, onSnapshot, deleteDoc, deleteField, increment, query, where, orderBy, limit, disableNetwork, enableNetwork } from 'firebase/firestore';
 import { db, auth, firebaseRestConfig } from './firebase';
 export { db, doc, updateDoc, getDoc };
 import { User, Video, Message, AppNotification, Report, Appeal, AuditLog, Comment, Story, FAQCategory, FAQPost, ForumEditRequest, GroupChat, UserStatus, GameData, WatchParty, Announcement, Call, VerificationRequest, AppSuggestion, SneakPeek, CentralProRequest, LiveStream, LiveRtcSignal } from '../types';
@@ -669,6 +669,14 @@ const recordCollectionSnapshot = <T extends { id?: string }>(collName: string, i
   });
 };
 
+export const VIDEOS_QUERY_LIMIT = 40;
+export const STORIES_QUERY_LIMIT = 30;
+
+const COLLECTION_LIMITS: Record<string, number> = {
+  videos: VIDEOS_QUERY_LIMIT,
+  stories: STORIES_QUERY_LIMIT,
+};
+
 const fetchCollection = async <T>(collName: string): Promise<T[]> => {
   // Hydrate memory cache + persisted timestamp from localStorage before checking TTL
   if (!readCache.has(collName)) {
@@ -690,7 +698,18 @@ const fetchCollection = async <T>(collName: string): Promise<T[]> => {
 
   const req = (async (): Promise<T[]> => {
     try {
-      const snapshot = await getDocs(collection(db, collName));
+      const collLimit = COLLECTION_LIMITS[collName];
+      let snapshot;
+      if (collLimit) {
+        try {
+          snapshot = await getDocs(query(collection(db, collName), orderBy('timestamp', 'desc'), limit(collLimit)));
+        } catch (orderedErr: any) {
+          if (isQuotaError(orderedErr)) throw orderedErr;
+          snapshot = await getDocs(query(collection(db, collName), limit(collLimit)));
+        }
+      } else {
+        snapshot = await getDocs(collection(db, collName));
+      }
       consecutiveReadQuotaHits = 0;
       const items = snapshot.docs.map(doc => doc.data() as T);
       recordCollectionSnapshot(collName, items as any[]);
@@ -1189,6 +1208,20 @@ export const wipeUserFromSystem = async (userId: string, reason?: string, banned
 
 export const getVideos = () => fetchCollection<Video>('videos');
 export const saveVideos = (videos: Video[]) => saveCollection('videos', videos);
+export const addVideo = async (video: Video) => {
+  const existing = getCachedCollection<Video>('videos').filter(v => v.id !== video.id);
+  setCachedCollection('videos', [video, ...existing].slice(0, VIDEOS_QUERY_LIMIT), false);
+  if (isWriteQuotaBlocked()) return;
+  try {
+    let dbVideo = { ...video };
+    delete dbVideo.videoData;
+    dbVideo = deepClean(dbVideo);
+    await setDoc(doc(db, 'videos', video.id), dbVideo);
+    recordCollectionSnapshot('videos', [dbVideo]);
+  } catch (err) {
+    handleWriteQuotaError(err, 'write');
+  }
+};
 
 export const subscribeToVideo = (videoId: string, callback: (video: Video) => void) => {
   return onSnapshot(doc(db, 'videos', videoId), (docSnap) => {
@@ -2208,6 +2241,10 @@ export const addAuditLog = async (log: AuditLog) => {
 
 export const deleteVideoFromDB = async (videoId: string) => {
   try {
+    const cached = getCachedCollection<Video>('videos');
+    if (cached.length > 0) {
+      setCachedCollection('videos', cached.filter(v => v.id !== videoId), false);
+    }
     const docRef = doc(db, 'videos', videoId);
     await deleteDoc(docRef);
     void sendUpdateLogToGoogleChatHook({
@@ -2225,6 +2262,18 @@ export const deleteVideoFromDB = async (videoId: string) => {
 
 export const getStories = () => fetchCollection<Story>('stories');
 export const saveStories = (stories: Story[]) => saveCollection('stories', stories);
+export const addStory = async (story: Story) => {
+  const existing = getCachedCollection<Story>('stories').filter(s => s.id !== story.id);
+  setCachedCollection('stories', [story, ...existing].slice(0, STORIES_QUERY_LIMIT), false);
+  if (isWriteQuotaBlocked()) return;
+  try {
+    const dbStory = deepClean(story);
+    await setDoc(doc(db, 'stories', story.id), dbStory);
+    recordCollectionSnapshot('stories', [dbStory]);
+  } catch (err) {
+    handleWriteQuotaError(err, 'write');
+  }
+};
 export const markStoryViewed = async (storyId: string, userId: string) => {
   if (isQuotaBlocked()) return;
   try {
@@ -2237,6 +2286,10 @@ export const markStoryViewed = async (storyId: string, userId: string) => {
 };
 export const deleteStoryFromDB = async (storyId: string) => {
   try {
+    const cached = getCachedCollection<Story>('stories');
+    if (cached.length > 0) {
+      setCachedCollection('stories', cached.filter(s => s.id !== storyId), false);
+    }
     const docRef = doc(db, 'stories', storyId);
     await deleteDoc(docRef);
   } catch (err) {

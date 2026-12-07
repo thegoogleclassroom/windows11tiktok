@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../store';
-import { saveVideos, getVideos, getStories, saveStories, isFirebasePartDisabledNow, FIREBASE_OUTAGE_MESSAGE } from '../lib/db';
+import { addVideo, addStory, isFirebasePartDisabledNow, FIREBASE_OUTAGE_MESSAGE } from '../lib/db';
 import { Video, Story } from '../types';
 import { CameraDeviceSelector } from '../components/CameraDeviceSelector';
 import { 
@@ -246,7 +246,6 @@ export function Upload() {
 
       if (postTarget === 'story') {
         // Save as 24-Hour Story
-        const stories = await getStories();
         const newStory: Story = {
           id: `story_${Date.now()}`,
           userId: currentUser.id,
@@ -261,7 +260,7 @@ export function Upload() {
           musicStartTime: musicStartTime,
           textOverlays: textOverlays
         };
-        await saveStories([newStory, ...stories]);
+        await addStory(newStory);
         navigate('/');
       } else {
         // Save as Feed Post
@@ -283,8 +282,7 @@ export function Upload() {
           textOverlays: textOverlays
         };
         
-        const videos = await getVideos();
-        await saveVideos([newVideo, ...videos]);
+        await addVideo(newVideo);
         navigate('/');
       }
     } catch (error) {

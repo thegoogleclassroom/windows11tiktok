@@ -422,3 +422,26 @@ html.low-quality .wiggy-btn:active {
   animation: glass-sheen-sweep 0.9s cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
 }
 
+/* ======================================================
+   MINIPLAYER HOVER CONTROLS (Works across iframes & touch/hybrid)
+   ====================================================== */
+
+.miniplayer-hover-bar {
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.miniplayer-hover-bar-top {
+  transform: translateY(-4px);
+}
+
+.miniplayer-hover-bar-bottom {
+  transform: translateY(4px);
+}
+
+.miniplayer-shell:hover .miniplayer-hover-bar,
+.miniplayer-shell:focus-within .miniplayer-hover-bar,
+.miniplayer-shell[data-hovered="true"] .miniplayer-hover-bar {
+  opacity: 1 !important;
+  transform: translateY(0) !important;
+}

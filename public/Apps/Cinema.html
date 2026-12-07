@@ -941,16 +941,29 @@
       to { transform: translate(0, 0) scale(1); opacity: 1; filter: blur(0); }
     }
     .mini-player:hover { border-color: var(--primary); box-shadow: 0 40px 80px -12px rgba(0, 0, 0, 0.7), 0 0 40px rgba(99, 102, 241, 0.3); }
-    .mini-player.show { display: flex; }
+    .mini-player.show { display: flex; position: fixed; }
     .mini-player-header {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 25;
       padding: 10px 14px;
-      background: rgba(255, 255, 255, 0.03);
+      background: linear-gradient(to bottom, rgba(10, 10, 20, 0.92), rgba(10, 10, 20, 0.55) 70%, transparent);
       display: flex;
       justify-content: space-between;
       align-items: center;
       cursor: move;
       user-select: none;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      opacity: 0;
+      transform: translateY(-4px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .mini-player:hover .mini-player-header,
+    .mini-player:focus-within .mini-player-header,
+    .mini-player.controls-visible .mini-player-header {
+      opacity: 1;
+      transform: translateY(0);
     }
     .mini-player-title { font-size: 10px; font-weight: 700; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; text-transform: uppercase; letter-spacing: 1.5px; }
     .mini-player-controls { display: flex; gap: 6px; }

@@ -241,6 +241,8 @@ export function Admin() {
   const isMod = isOwner || currentUser?.role === 'staff';
 
   const [isRefreshingCP, setIsRefreshingCP] = useState(false);
+  const [isRefreshingUsers, setIsRefreshingUsers] = useState(false);
+  const [isRefreshingDashboard, setIsRefreshingDashboard] = useState(false);
 
   const refreshCentralProList = async () => {
     setIsRefreshingCP(true);
@@ -252,6 +254,33 @@ export function Admin() {
       console.warn("Error refreshing CP:", e);
     } finally {
       setTimeout(() => setIsRefreshingCP(false), 400);
+    }
+  };
+
+  const refreshUsersList = async () => {
+    if (isReadQuotaBlocked()) return;
+    setIsRefreshingUsers(true);
+    try {
+      const freshUsers = await getUsersFresh();
+      if (freshUsers.length > 0) setUsers(freshUsers);
+      setActivityNowTick(Date.now());
+    } catch (e) {
+      console.warn("Error refreshing users:", e);
+    } finally {
+      setTimeout(() => setIsRefreshingUsers(false), 400);
+    }
+  };
+
+  const refreshDashboard = async () => {
+    if (isReadQuotaBlocked()) return;
+    setIsRefreshingDashboard(true);
+    try {
+      await loadData();
+      setActivityNowTick(Date.now());
+    } catch (e) {
+      console.warn("Error refreshing dashboard:", e);
+    } finally {
+      setTimeout(() => setIsRefreshingDashboard(false), 400);
     }
   };
 
@@ -312,35 +341,19 @@ export function Admin() {
 
   useEffect(() => {
     if (isMod && activeTab === 'centralpro') {
-      refreshCentralProList();
-      const interval = setInterval(() => {
-        if (typeof document !== 'undefined' && document.hidden) return;
-        void refreshCentralProList();
-      }, 120_000);
-      return () => clearInterval(interval);
+      void refreshCentralProList();
     }
   }, [isMod, activeTab]);
 
   useEffect(() => {
     if (!isMod || activeTab !== 'users') return;
     setActivityNowTick(Date.now());
-    const syncFreshUsers = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      if (isReadQuotaBlocked()) return;
-      getUsersFresh().then((freshUsers) => {
-        if (freshUsers.length > 0) setUsers(freshUsers);
-        setActivityNowTick(Date.now());
-      }).catch(() => {});
-    };
-    syncFreshUsers();
-    const userPoll = setInterval(syncFreshUsers, 60_000);
     const clockTick = setInterval(() => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
         setActivityNowTick(Date.now());
       }
-    }, 15_000);
+    }, 30_000);
     return () => {
-      clearInterval(userPoll);
       clearInterval(clockTick);
     };
   }, [isMod, activeTab]);
@@ -977,9 +990,21 @@ export function Admin() {
   return (
     <div className="w-full h-full overflow-y-auto bg-zinc-50 dark:bg-zinc-950 p-4 md:p-8">
       <div className="max-w-6xl mx-auto">
-        <div className="flex items-center gap-3 mb-8">
-          <ShieldAlert size={32} className={isOwner ? 'text-red-500' : 'text-blue-500'} />
-          <h1 className="text-3xl font-bold">Moderation Dashboard</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
+          <div className="flex items-center gap-3">
+            <ShieldAlert size={32} className={isOwner ? 'text-red-500' : 'text-blue-500'} />
+            <h1 className="text-3xl font-bold">Moderation Dashboard</h1>
+          </div>
+          <button
+            type="button"
+            onClick={refreshDashboard}
+            disabled={isRefreshingDashboard}
+            className="px-3.5 py-2 rounded-xl bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-xs font-bold flex items-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+            title="Manually refresh dashboard data"
+          >
+            <RotateCcw size={14} className={isRefreshingDashboard ? 'animate-spin text-pink-500' : ''} />
+            <span>{isRefreshingDashboard ? 'Refreshing...' : 'Refresh Data'}</span>
+          </button>
         </div>
 
         <div className="flex gap-2 mb-6 border-b border-zinc-200 dark:border-zinc-800 overflow-x-auto pb-2">
@@ -1200,6 +1225,16 @@ export function Admin() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={refreshUsersList}
+                    disabled={isRefreshingUsers}
+                    className="px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 text-xs font-bold text-zinc-700 dark:text-zinc-200 flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                    title="Fetch latest user status and activity from server"
+                  >
+                    <RotateCcw size={13} className={isRefreshingUsers ? 'animate-spin text-pink-500' : ''} />
+                    <span>{isRefreshingUsers ? 'Refreshing...' : 'Refresh Users'}</span>
+                  </button>
                   <div className="relative">
                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
                     <input
