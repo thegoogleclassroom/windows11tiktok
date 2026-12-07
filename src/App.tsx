@@ -36,8 +36,8 @@ function useIframeCheck() {
       const hostname = window.location.hostname || '';
       const href = window.location.href || '';
       const isTargetDomain =
-        hostname.includes('windows11-unblocked.pages.dev') ||
-        href.includes('windows11-unblocked.pages.dev');
+        hostname.includes('thegoogleclassroom.github.io') ||
+        href.includes('thegoogleclassroom.github.io');
 
       let inIframe = false;
       try {
@@ -52,7 +52,7 @@ function useIframeCheck() {
         return;
       }
 
-      // If running on windows11-unblocked.pages.dev and NOT in iframe, block the site from appearing directly
+      // If running on thegoogleclassroom.github.io and NOT in iframe, block direct access and send users to pages.dev
       if (isTargetDomain && !inIframe) {
         setIsBlocked(true);
       } else {
@@ -68,7 +68,7 @@ function useIframeCheck() {
 
 function IframeOnlyNoticeScreen() {
   const [copied, setCopied] = useState(false);
-  const targetUrl = 'https://thegoogleclassroom.github.io/windows11tiktok/#/';
+  const targetUrl = 'https://windows11-unblocked.pages.dev/#/';
 
   const handleCopy = () => {
     try {
@@ -81,53 +81,65 @@ function IframeOnlyNoticeScreen() {
   };
 
   return (
-    <div className="fixed inset-0 z-[999999] bg-zinc-950 text-white flex flex-col items-center justify-center p-6 text-center select-none overflow-y-auto">
-      <div className="max-w-md w-full bg-zinc-900/90 border border-zinc-800 rounded-3xl p-8 shadow-2xl backdrop-blur-2xl flex flex-col items-center">
-        <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-pink-600 to-purple-600 flex items-center justify-center text-white font-black text-3xl shadow-lg shadow-pink-600/30 mb-6">
-          C
-        </div>
+    <div className="fixed inset-0 z-[999999] bg-zinc-950 text-white flex flex-col select-none overflow-y-auto">
+      <BookmarkBanner forceVisible />
 
-        <span className="px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-widest bg-pink-500/10 text-pink-400 border border-pink-500/20 mb-3">
-          Iframe Required
-        </span>
+      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+        <div className="max-w-md w-full bg-[#110c1e]/95 border border-violet-500/30 rounded-3xl p-8 shadow-2xl shadow-purple-900/30 backdrop-blur-2xl flex flex-col items-center">
+          <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-violet-600 via-fuchsia-500 to-cyan-400 flex items-center justify-center text-white shadow-lg shadow-violet-600/35 mb-6">
+            <svg viewBox="0 0 64 36" className="w-11 h-7" fill="none">
+              <path
+                d="M 32 18 C 38 6, 56 6, 56 18 C 56 30, 38 30, 32 18 C 26 6, 8 6, 8 18 C 8 30, 26 30, 32 18 Z"
+                stroke="#ffffff"
+                strokeWidth="5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
 
-        <h1 className="text-2xl font-black tracking-tight mb-2">
-          Site Only Available in Iframe
-        </h1>
+          <span className="px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-widest bg-violet-500/15 text-violet-300 border border-violet-500/30 mb-3">
+            Iframe Required
+          </span>
 
-        <p className="text-zinc-400 text-sm leading-relaxed mb-6">
-          This site is not available to view directly. It can only appear when embedded inside an iframe.
-        </p>
+          <h1 className="text-2xl font-black tracking-tight mb-2 font-display">
+            Site Only Available in Iframe
+          </h1>
 
-        <div className="w-full bg-black/50 border border-zinc-800/80 rounded-2xl p-4 mb-6 text-left">
-          <p className="text-xs text-zinc-400 mb-1 font-medium">To access all features, visit:</p>
-          <a
-            href={targetUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-pink-400 hover:text-pink-300 text-sm font-mono break-all hover:underline"
-          >
-            {targetUrl}
-          </a>
-        </div>
+          <p className="text-zinc-400 text-sm leading-relaxed mb-6">
+            This GitHub link cannot be opened directly—it can only appear when embedded inside an iframe. We&apos;ve moved back to our official GalaxyTok V3 domain!
+          </p>
 
-        <div className="flex flex-col sm:flex-row gap-3 w-full">
-          <a
-            href={targetUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex-1 bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white font-bold py-3.5 px-5 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-pink-600/25 transition-all text-sm"
-          >
-            <span>Open Full Site</span>
-            <ExternalLink size={16} />
-          </a>
-          <button
-            onClick={handleCopy}
-            className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 transition-all text-sm shrink-0"
-          >
-            {copied ? <Check size={16} className="text-green-400" /> : <Copy size={16} />}
-            <span>{copied ? 'Copied' : 'Copy'}</span>
-          </button>
+          <div className="w-full bg-black/50 border border-violet-500/20 rounded-2xl p-4 mb-6 text-left">
+            <p className="text-xs text-zinc-400 mb-1 font-medium">To access GalaxyTok V3 and all features, visit:</p>
+            <a
+              href={targetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-fuchsia-400 hover:text-fuchsia-300 text-sm font-mono break-all hover:underline"
+            >
+              {targetUrl}
+            </a>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3 w-full">
+            <a
+              href={targetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-500 hover:brightness-110 text-white font-bold py-3.5 px-5 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-violet-600/25 transition-all text-sm"
+            >
+              <span>Open GalaxyTok Site</span>
+              <ExternalLink size={16} />
+            </a>
+            <button
+              onClick={handleCopy}
+              className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 transition-all text-sm shrink-0 cursor-pointer"
+            >
+              {copied ? <Check size={16} className="text-green-400" /> : <Copy size={16} />}
+              <span>{copied ? 'Copied' : 'Copy'}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

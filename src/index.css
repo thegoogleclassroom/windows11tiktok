@@ -2,6 +2,24 @@
 
 @variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+  }
+}
+
 @layer utilities {
   .hide-scrollbar::-webkit-scrollbar {
     display: none;
@@ -10,6 +28,86 @@
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
+}
+
+/* ======================================================
+   GALAXYTOK V3: COSMIC PURPLE GALAXY SKY TEXT & SHAKE
+   ====================================================== */
+
+@keyframes galaxy-sky-drift {
+  0% {
+    background-position: 0% 50%;
+    filter: drop-shadow(0 0 18px rgba(168, 85, 247, 0.55));
+  }
+  50% {
+    background-position: 100% 50%;
+    filter: drop-shadow(0 0 28px rgba(192, 132, 252, 0.85));
+  }
+  100% {
+    background-position: 0% 50%;
+    filter: drop-shadow(0 0 18px rgba(168, 85, 247, 0.55));
+  }
+}
+
+.galaxy-text-sky {
+  position: relative;
+  display: inline-block;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  -webkit-background-clip: text;
+  background-image:
+    radial-gradient(1.5px 1.5px at 18% 28%, rgba(255, 255, 255, 0.95) 99%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 42% 66%, rgba(233, 213, 255, 0.95) 99%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 68% 32%, rgba(255, 255, 255, 0.95) 99%, transparent 100%),
+    radial-gradient(1px 1px at 84% 72%, rgba(216, 180, 254, 0.9) 99%, transparent 100%),
+    radial-gradient(1.3px 1.3px at 29% 78%, rgba(244, 114, 182, 0.85) 99%, transparent 100%),
+    linear-gradient(
+      115deg,
+      #581c87 0%,
+      #7e22ce 18%,
+      #a855f7 34%,
+      #e879f9 48%,
+      #9333ea 64%,
+      #4c1d95 82%,
+      #a855f7 100%
+    );
+  background-size: 240% 240%;
+  animation: galaxy-sky-drift 3.4s ease-in-out infinite;
+}
+
+@keyframes galaxy-v3-shake {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  12% { transform: translate3d(-7px, -4px, 0) rotate(-1.6deg) scale(1.04); }
+  24% { transform: translate3d(8px, 4px, 0) rotate(1.6deg) scale(1.05); }
+  36% { transform: translate3d(-6px, 3px, 0) rotate(-1.2deg) scale(1.03); }
+  48% { transform: translate3d(6px, -3px, 0) rotate(1.1deg) scale(1.03); }
+  62% { transform: translate3d(-4px, 2px, 0) rotate(-0.7deg) scale(1.02); }
+  76% { transform: translate3d(3px, -2px, 0) rotate(0.5deg) scale(1.01); }
+  90% { transform: translate3d(-1px, 1px, 0) rotate(-0.2deg) scale(1); }
+}
+
+.animate-galaxy-v3-shake {
+  animation: galaxy-v3-shake 0.72s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes v3-ui-reveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.v3-ui-reveal {
+  animation: v3-ui-reveal 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.galaxy-brand-gradient {
+  background: linear-gradient(120deg, #a855f7 0%, #d946ef 48%, #22d3ee 100%);
 }
 
 .video-slider {

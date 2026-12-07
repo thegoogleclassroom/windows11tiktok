@@ -26,7 +26,7 @@ const TRENDING_TAGS = ['#fyp', '#viral', '#gaming', '#dance', '#comedy', '#music
 const SEED_CREATORS: User[] = [
   {
     id: 'user_eyeshd',
-    email: 'eyeshd@centraltok.local',
+    email: 'eyeshd@galaxytok.local',
     username: 'EyesHD',
     handle: 'eyeshd',
     avatarUrl: 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=150',
@@ -40,7 +40,7 @@ const SEED_CREATORS: User[] = [
   },
   {
     id: 'user_anl1801',
-    email: 'anl1801@centraltok.local',
+    email: 'anl1801@galaxytok.local',
     username: 'anl1801',
     handle: 'anl1801220',
     avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
@@ -54,7 +54,7 @@ const SEED_CREATORS: User[] = [
   },
   {
     id: 'user_salvadorgarcia',
-    email: 'salvadorgarcia@centraltok.local',
+    email: 'salvadorgarcia@galaxytok.local',
     username: 'salvadorgarcia102',
     handle: 'salvadorgarcia102826',
     avatarUrl: 'https://api.dicebear.com/7.x/bottts/svg?seed=salvador',
@@ -68,7 +68,7 @@ const SEED_CREATORS: User[] = [
   },
   {
     id: 'user_kirito',
-    email: 'kirito@centraltok.local',
+    email: 'kirito@galaxytok.local',
     username: 'Kirito',
     handle: 'jascen',
     avatarUrl: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Kirito',
@@ -82,7 +82,7 @@ const SEED_CREATORS: User[] = [
   },
   {
     id: 'user_vrqiiaa',
-    email: 'vrqiiaa@centraltok.local',
+    email: 'vrqiiaa@galaxytok.local',
     username: 'vrqriiaa',
     handle: 'vrqiiaa1',
     avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150',
@@ -96,7 +96,7 @@ const SEED_CREATORS: User[] = [
   },
   {
     id: 'user_ownertestban',
-    email: 'ownertestban@centraltok.local',
+    email: 'ownertestban@galaxytok.local',
     username: 'ownertestban',
     handle: 'ownertestban951',
     avatarUrl: 'https://api.dicebear.com/7.x/avataaars/svg?seed=ownertestban',
@@ -110,7 +110,7 @@ const SEED_CREATORS: User[] = [
   },
   {
     id: 'user_ownertest',
-    email: 'ownertest@centraltok.local',
+    email: 'ownertest@galaxytok.local',
     username: 'ownertest',
     handle: 'ownertest386',
     avatarUrl: 'https://api.dicebear.com/7.x/avataaars/svg?seed=ownertest',
@@ -124,7 +124,7 @@ const SEED_CREATORS: User[] = [
   },
   {
     id: 'user_maymay',
-    email: 'maymay@centraltok.local',
+    email: 'maymay@galaxytok.local',
     username: 'maymay',
     handle: 'maymays_lifee',
     avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
@@ -794,8 +794,8 @@ function LiveDirectory() {
                 {streams.length} {streams.length === 1 ? 'creator streaming' : 'creators streaming'}
               </span>
             </div>
-            <h1 className="text-3xl md:text-4xl font-black tracking-tight text-white">
-              CentralTok <span className="text-[#FE2C55]">Broadcasts</span>
+            <h1 className="text-3xl md:text-4xl font-black tracking-tight text-white font-display">
+              GalaxyTok <span className="text-fuchsia-400">Broadcasts</span>
             </h1>
             <p className="text-sm text-zinc-400 mt-1">
               Watch live gameplay, music sessions, and hangouts with real-time chat, polls, and Q&amp;A.

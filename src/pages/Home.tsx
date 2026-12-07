@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { 
-  getVideos, getUsers, saveUsers, saveVideos, incrementVideoView, updateVideo,
+  getVideos, getUsers, getUser, getCachedUserById, saveUsers, saveVideos, incrementVideoView, updateVideo,
   ensureVideoInDB, addMessage, addNotifications,
   subscribeToVideo, deleteVideoFromDB, getCachedAppSettings, subscribeToAppSettings,
   updateUser, createWatchParty, joinWatchParty, subscribeToWatchParty, updateWatchPartyState,
@@ -193,10 +193,10 @@ export function Home() {
 
             nextVideo = {
               id: `yt_${valid.videoId}`,
-              userId: 'centraltok_creator', 
+              userId: 'galaxytok_creator', 
               videoUrl: '', 
-              description: cleanedTitle || 'Trending video on CentralTok',
-              tags: ['#viral', '#trending', '#centraltok'], 
+              description: cleanedTitle || 'Trending video on GalaxyTok',
+              tags: ['#viral', '#trending', '#galaxytok'], 
               likes: [], 
               comments: [], 
               timestamp: Date.now(),
@@ -205,12 +205,12 @@ export function Home() {
               isYouTube: true, 
               youtubeId: valid.videoId,
               user: {
-                id: 'centraltok_creator', 
-                email: `${valid.channelId}@centraltok.local`, 
+                id: 'galaxytok_creator', 
+                email: `${valid.channelId}@galaxytok.local`, 
                 username: valid.channelTitle,
                 handle: valid.channelTitle.replace(/\s+/g, '').toLowerCase().slice(0, 18),
                 avatarUrl: `https://api.dicebear.com/7.x/avataaars/svg?seed=${valid.channelId}`,
-                bio: 'CentralTok Creator', 
+                bio: 'GalaxyTok Creator', 
                 following: [], 
                 followers: [], 
                 isPrivate: false
@@ -331,8 +331,7 @@ export function Home() {
           const snap = await getDoc(docRef);
           if (snap.exists()) {
             const v = snap.data() as Video;
-            const allUsers = await getUsers();
-            const user = allUsers.find(u => u.id === v.userId) || ({} as User);
+            const user = getCachedUserById(v.userId) || (await getUser(v.userId)) || ({} as User);
             const enriched = {
               ...v,
               videoUrl: v.videoData ? URL.createObjectURL(v.videoData) : v.videoUrl,
@@ -412,18 +411,40 @@ export function Home() {
     if (event.deltaY > 0) advanceRequested.current = true;
   };
 
-  // Intro Animation progression
+  // GalaxyTok V3 Intro Sequence Stage Machine
+  type V3IntroStage =
+    | 'palms_open'
+    | 'palms_praying'
+    | 'hands_pull_apart'
+    | 'logo_to_bg_intro_text'
+    | 'center_galaxytok'
+    | 'v3_shake'
+    | 'fade_out';
+
+  const [v3Stage, setV3Stage] = useState<V3IntroStage>('palms_open');
+
   useEffect(() => {
-    if (!loading && introPhase === 'loading') {
-      setIntroPhase('merging');
-      setTimeout(() => {
-        setIntroPhase('expanding');
-        setTimeout(() => {
-          setIntroPhase('done');
-        }, 1000); // 1s for blackhole expansion
-      }, 1000); // 1s for merging
+    if (introPhase === 'done') return;
+    if (videoId) {
+      setIntroPhase('done');
+      return;
     }
-  }, [loading, introPhase]);
+
+    setV3Stage('palms_open');
+    const timers: Array<ReturnType<typeof setTimeout>> = [
+      setTimeout(() => setV3Stage('palms_praying'), 1450),
+      setTimeout(() => setV3Stage('hands_pull_apart'), 2900),
+      setTimeout(() => setV3Stage('logo_to_bg_intro_text'), 4550),
+      setTimeout(() => setV3Stage('center_galaxytok'), 5550),
+      setTimeout(() => setV3Stage('v3_shake'), 6350),
+      setTimeout(() => setV3Stage('fade_out'), 7300),
+      setTimeout(() => setIntroPhase('done'), 7900),
+    ];
+
+    return () => {
+      timers.forEach((t) => clearTimeout(t));
+    };
+  }, [introPhase, videoId, setIntroPhase]);
 
   const scrollUp = () => {
     if (containerRef.current) {
@@ -476,70 +497,387 @@ export function Home() {
   }
 
   if (introPhase !== 'done') {
+    const showHands = v3Stage === 'palms_open' || v3Stage === 'palms_praying' || v3Stage === 'hands_pull_apart';
+    const showInfinity = v3Stage === 'hands_pull_apart' || v3Stage === 'logo_to_bg_intro_text';
+    const infinityReceding = v3Stage === 'logo_to_bg_intro_text';
+    const showBrandStage =
+      v3Stage === 'logo_to_bg_intro_text' ||
+      v3Stage === 'center_galaxytok' ||
+      v3Stage === 'v3_shake' ||
+      v3Stage === 'fade_out';
+    const showIntroducingPrefix = v3Stage === 'logo_to_bg_intro_text';
+    const showV3 = v3Stage === 'v3_shake' || v3Stage === 'fade_out';
+    const dialogueText =
+      v3Stage === 'palms_open'
+        ? 'Our Site...'
+        : v3Stage === 'palms_praying'
+        ? 'It is now EXPANDING!!!'
+        : showBrandStage
+        ? "Now we're introducing GalaxyTok"
+        : '';
+
     return (
-      <div className="h-full w-full bg-zinc-950 flex flex-col items-center justify-center relative overflow-hidden select-none">
-        {/* Ambient background glow */}
-        <div className="absolute w-96 h-96 bg-gradient-to-tr from-pink-600/25 to-blue-600/25 rounded-full blur-3xl animate-pulse pointer-events-none" />
-
-        {/* Smooth transition overlay (safe GPU fade instead of huge blur/scale texture) */}
-        {introPhase === 'expanding' && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.35, ease: 'easeOut' }}
-            className="fixed inset-0 z-50 bg-black pointer-events-none"
-          />
-        )}
-
-        <div className={`relative z-10 flex flex-col items-center justify-center transition-opacity duration-500 ${introPhase === 'expanding' ? 'opacity-0' : 'opacity-100'}`}>
-           {/* Logo Animation */}
-           <div className="relative flex items-center justify-center w-36 h-36 mb-8">
-             <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-pink-500 to-blue-600 opacity-20 blur-xl animate-spin" style={{ animationDuration: '6s' }} />
-             
-             {/* Central C & T */}
-             <div className="flex items-center justify-center gap-1">
-               <motion.div 
-                 animate={introPhase === 'merging' ? { x: 12, scale: 0.8, opacity: 0 } : { scale: [1, 1.05, 1] }}
-                 transition={introPhase === 'merging' ? { duration: 0.6 } : { duration: 2, repeat: Infinity, ease: "easeInOut" }}
-                 className="text-6xl font-black tracking-tighter bg-gradient-to-br from-white via-zinc-200 to-zinc-400 bg-clip-text text-transparent drop-shadow-lg"
-               >
-                 C
-               </motion.div>
-               <motion.div 
-                 animate={introPhase === 'merging' ? { x: -12, scale: 0.8, opacity: 0 } : { scale: [1, 1.05, 1] }}
-                 transition={introPhase === 'merging' ? { duration: 0.6 } : { duration: 2, repeat: Infinity, ease: "easeInOut", delay: 0.2 }}
-                 className="text-6xl font-black tracking-tighter bg-gradient-to-br from-pink-400 via-pink-500 to-purple-600 bg-clip-text text-transparent drop-shadow-[0_0_20px_rgba(236,72,153,0.5)]"
-               >
-                 T
-               </motion.div>
-             </div>
-
-             {/* Orbiting Ring */}
-             <motion.div
-               animate={introPhase === 'loading' ? { rotate: 360 } : { rotate: 0 }}
-               transition={introPhase === 'loading' ? { duration: 2, repeat: Infinity, ease: "linear" } : { duration: 0 }}
-               className="absolute inset-0 rounded-full border-2 border-transparent border-t-pink-500 border-r-blue-500"
-             />
-           </div>
-
-           {/* Brand Title & Status */}
-           <motion.div 
-             initial={{ opacity: 0, y: 10 }}
-             animate={{ opacity: 1, y: 0 }}
-             className="text-center space-y-2"
-           >
-             <h2 className="text-xl font-black tracking-widest uppercase bg-gradient-to-r from-white via-zinc-300 to-zinc-500 bg-clip-text text-transparent">
-               CentralTok
-             </h2>
-             <div className="flex items-center justify-center gap-2">
-               <div className="w-1.5 h-1.5 rounded-full bg-pink-500 animate-ping" />
-               <p className="text-xs font-medium text-zinc-400 tracking-wider uppercase">
-                 {introPhase === 'merging' ? 'Synchronizing Experience...' : 'Preparing Feed...'}
-               </p>
-             </div>
-           </motion.div>
+      <motion.div
+        initial={{ opacity: 1 }}
+        animate={{ opacity: v3Stage === 'fade_out' ? 0 : 1 }}
+        transition={{ duration: 0.58, ease: [0.16, 1, 0.3, 1] }}
+        className="h-full w-full bg-[#05030b] flex flex-col items-center justify-center relative overflow-hidden select-none"
+      >
+        {/* Cosmic Nebula Glow */}
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 45%, rgba(126, 34, 206, 0.24) 0%, rgba(49, 16, 94, 0.14) 40%, rgba(5, 3, 11, 0.98) 80%)',
+          }}
+        />
+        <div className="absolute inset-0 pointer-events-none opacity-65">
+          {Array.from({ length: 28 }).map((_, i) => (
+            <span
+              key={i}
+              className="absolute rounded-full bg-white"
+              style={{
+                width: i % 4 === 0 ? '2.5px' : '1.5px',
+                height: i % 4 === 0 ? '2.5px' : '1.5px',
+                top: `${(i * 19 + 7) % 94}%`,
+                left: `${(i * 29 + 11) % 94}%`,
+                opacity: 0.25 + ((i % 5) * 0.14),
+                boxShadow: i % 3 === 0 ? '0 0 8px rgba(192,132,252,0.85)' : undefined,
+              }}
+            />
+          ))}
         </div>
-      </div>
+
+        {/* Skip Intro Button */}
+        <button
+          type="button"
+          onClick={() => setIntroPhase('done')}
+          className="absolute top-5 right-5 z-40 px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white/80 hover:text-white text-xs font-semibold backdrop-blur-md transition-colors cursor-pointer"
+        >
+          Skip Intro →
+        </button>
+
+        {/* CENTER STAGE: HANDS + INFINITY GALAXY + GALAXYTOK V3 */}
+        <div className="relative z-20 flex items-center justify-center w-full max-w-4xl h-[360px] px-4">
+          {/* Animated Galaxy Infinity Logo (reveals right as hands pull apart, then recedes to background) */}
+          <AnimatePresence>
+            {showInfinity && (
+              <motion.div
+                key="galaxy-infinity-logo"
+                initial={{ scale: 0.35, opacity: 0 }}
+                animate={
+                  infinityReceding
+                    ? { scale: 0.48, opacity: 0, z: -200, filter: 'blur(6px)' }
+                    : { scale: 1, opacity: 1, z: 0, filter: 'blur(0px)' }
+                }
+                exit={{ scale: 0.42, opacity: 0 }}
+                transition={{
+                  duration: infinityReceding ? 0.85 : 0.65,
+                  ease: [0.16, 1, 0.3, 1],
+                }}
+                className="relative flex items-center justify-center pointer-events-none"
+              >
+                <div className="absolute w-72 h-40 rounded-full bg-purple-600/25 blur-3xl pointer-events-none" />
+                <svg
+                  viewBox="0 0 360 180"
+                  className="w-[300px] sm:w-[370px] h-auto drop-shadow-[0_0_28px_rgba(168,85,247,0.7)]"
+                  fill="none"
+                >
+                  <defs>
+                    {/* Animated galaxy texture for inside both infinity loops */}
+                    <radialGradient id="galaxyCoreLeft" cx="45%" cy="48%" r="55%">
+                      <stop offset="0%" stopColor="#f5d0fe" stopOpacity="0.95" />
+                      <stop offset="28%" stopColor="#a855f7" stopOpacity="0.88" />
+                      <stop offset="65%" stopColor="#4c1d95" stopOpacity="0.92" />
+                      <stop offset="100%" stopColor="#090418" stopOpacity="0.98" />
+                    </radialGradient>
+                    <radialGradient id="galaxyCoreRight" cx="55%" cy="52%" r="55%">
+                      <stop offset="0%" stopColor="#e879f9" stopOpacity="0.95" />
+                      <stop offset="30%" stopColor="#9333ea" stopOpacity="0.88" />
+                      <stop offset="68%" stopColor="#3b0764" stopOpacity="0.92" />
+                      <stop offset="100%" stopColor="#090418" stopOpacity="0.98" />
+                    </radialGradient>
+
+                    {/* Animated gradient moving across the infinity lines */}
+                    <linearGradient id="galaxyStrokeFlow" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stopColor="#6b21a8" />
+                      <stop offset="25%" stopColor="#c084fc" />
+                      <stop offset="50%" stopColor="#f0abfc" />
+                      <stop offset="75%" stopColor="#7e22ce" />
+                      <stop offset="100%" stopColor="#38bdf8" />
+                      <animate attributeName="x1" values="-100%;100%;-100%" dur="2.6s" repeatCount="indefinite" />
+                      <animate attributeName="x2" values="0%;200%;0%" dur="2.6s" repeatCount="indefinite" />
+                    </linearGradient>
+
+                    <clipPath id="leftLoopClip">
+                      <path d="M 180 90 C 145 26, 44 26, 44 90 C 44 154, 145 154, 180 90 Z" />
+                    </clipPath>
+                    <clipPath id="rightLoopClip">
+                      <path d="M 180 90 C 215 26, 316 26, 316 90 C 316 154, 215 154, 180 90 Z" />
+                    </clipPath>
+                  </defs>
+
+                  {/* Left Circle Galaxy Fill */}
+                  <g clipPath="url(#leftLoopClip)">
+                    <rect x="30" y="20" width="165" height="140" fill="url(#galaxyCoreLeft)" />
+                    <g>
+                      <ellipse cx="105" cy="90" rx="58" ry="26" transform="rotate(-22 105 90)" fill="#c084fc" opacity="0.28" />
+                      <ellipse cx="105" cy="90" rx="42" ry="14" transform="rotate(18 105 90)" fill="#f472b6" opacity="0.24" />
+                      <circle cx="80" cy="72" r="2.2" fill="#ffffff" />
+                      <circle cx="122" cy="78" r="1.6" fill="#f5d0fe" />
+                      <circle cx="94" cy="110" r="1.8" fill="#ffffff" />
+                      <circle cx="136" cy="102" r="1.4" fill="#c084fc" />
+                      <circle cx="68" cy="96" r="1.3" fill="#e9d5ff" />
+                      <animateTransform
+                        attributeName="transform"
+                        type="rotate"
+                        from="0 105 90"
+                        to="360 105 90"
+                        dur="8s"
+                        repeatCount="indefinite"
+                      />
+                    </g>
+                  </g>
+
+                  {/* Right Circle Galaxy Fill */}
+                  <g clipPath="url(#rightLoopClip)">
+                    <rect x="165" y="20" width="165" height="140" fill="url(#galaxyCoreRight)" />
+                    <g>
+                      <ellipse cx="255" cy="90" rx="58" ry="26" transform="rotate(22 255 90)" fill="#a855f7" opacity="0.32" />
+                      <ellipse cx="255" cy="90" rx="42" ry="14" transform="rotate(-18 255 90)" fill="#38bdf8" opacity="0.22" />
+                      <circle cx="232" cy="76" r="2.1" fill="#ffffff" />
+                      <circle cx="278" cy="72" r="1.6" fill="#f5d0fe" />
+                      <circle cx="264" cy="108" r="1.9" fill="#ffffff" />
+                      <circle cx="222" cy="104" r="1.4" fill="#d8b4fe" />
+                      <circle cx="290" cy="94" r="1.3" fill="#ffffff" />
+                      <animateTransform
+                        attributeName="transform"
+                        type="rotate"
+                        from="360 255 90"
+                        to="0 255 90"
+                        dur="8s"
+                        repeatCount="indefinite"
+                      />
+                    </g>
+                  </g>
+
+                  {/* Base Cosmic Infinity Stroke */}
+                  <path
+                    d="M 180 90 C 215 26, 316 26, 316 90 C 316 154, 215 154, 180 90 C 145 26, 44 26, 44 90 C 44 154, 145 154, 180 90 Z"
+                    stroke="url(#galaxyStrokeFlow)"
+                    strokeWidth="12"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+
+                  {/* Moving Galaxy Stream Across the Infinity Lines */}
+                  <path
+                    d="M 180 90 C 215 26, 316 26, 316 90 C 316 154, 215 154, 180 90 C 145 26, 44 26, 44 90 C 44 154, 145 154, 180 90 Z"
+                    stroke="#fdf4ff"
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                    strokeDasharray="65 210"
+                    opacity="0.9"
+                  >
+                    <animate attributeName="stroke-dashoffset" from="550" to="0" dur="1.75s" repeatCount="indefinite" />
+                  </path>
+                </svg>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* BOTH HANDS: Open Palms Facing Screen -> Connect Like Praying -> Pull Quickly Apart */}
+          {showHands && (
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              {/* LEFT HAND (Palm facing screen -> folds right to meet praying -> snaps far left) */}
+              <motion.div
+                initial={{ x: -115, scale: 0.9, opacity: 0, rotate: -6 }}
+                animate={
+                  v3Stage === 'palms_open'
+                    ? { x: -88, scale: 1, scaleX: 1, opacity: 1, rotate: -4 }
+                    : v3Stage === 'palms_praying'
+                    ? { x: -18, scale: 1.03, scaleX: 0.42, opacity: 1, rotate: 2 }
+                    : { x: -340, scale: 0.95, scaleX: 1, opacity: 0, rotate: -26 }
+                }
+                transition={{
+                  duration: v3Stage === 'hands_pull_apart' ? 0.34 : 0.72,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="relative origin-right"
+              >
+                <svg
+                  viewBox="0 0 140 190"
+                  className="w-28 sm:w-36 h-auto drop-shadow-[0_0_24px_rgba(192,132,252,0.5)]"
+                  fill="none"
+                >
+                  <defs>
+                    <linearGradient id="handFillL" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#f5e6ff" />
+                      <stop offset="55%" stopColor="#d8b4fe" />
+                      <stop offset="100%" stopColor="#7e22ce" />
+                    </linearGradient>
+                  </defs>
+                  {/* Open Left Palm Facing Screen (Thumb on outer-left, Fingers up) */}
+                  <path
+                    d="M42 162 L42 126 C31 118 22 103 16 88 C13 80 20 73 27 78 C32 82 37 91 42 98 L42 54 C42 46 53 46 53 54 L53 86 L56 32 C56 23 68 23 68 32 L68 83 L73 24 C73 15 86 15 86 24 L86 84 L92 36 C92 27 104 28 104 37 L101 102 C101 124 94 140 84 148 L84 162 Z"
+                    fill="url(#handFillL)"
+                    stroke="#ffffff"
+                    strokeWidth="2.5"
+                    strokeLinejoin="round"
+                  />
+                  {/* Palm Creases Showing Forward-Facing Palm */}
+                  <path d="M52 112 C64 106 80 107 91 115" stroke="#581c87" strokeWidth="2" strokeLinecap="round" opacity="0.5" />
+                  <path d="M55 128 C68 122 81 124 89 131" stroke="#581c87" strokeWidth="1.8" strokeLinecap="round" opacity="0.4" />
+                </svg>
+              </motion.div>
+
+              {/* Praying Seam Glow */}
+              {v3Stage === 'palms_praying' && (
+                <motion.div
+                  initial={{ opacity: 0, scaleY: 0.3 }}
+                  animate={{ opacity: 1, scaleY: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.45 }}
+                  className="absolute w-2 h-36 rounded-full bg-gradient-to-b from-transparent via-purple-300 to-transparent blur-[2px] shadow-[0_0_24px_#c084fc]"
+                />
+              )}
+
+              {/* RIGHT HAND (Mirrored Palm facing screen -> folds left to meet praying -> snaps far right) */}
+              <motion.div
+                initial={{ x: 115, scale: 0.9, opacity: 0, rotate: 6 }}
+                animate={
+                  v3Stage === 'palms_open'
+                    ? { x: 88, scale: 1, scaleX: 1, opacity: 1, rotate: 4 }
+                    : v3Stage === 'palms_praying'
+                    ? { x: 18, scale: 1.03, scaleX: 0.42, opacity: 1, rotate: -2 }
+                    : { x: 340, scale: 0.95, scaleX: 1, opacity: 0, rotate: 26 }
+                }
+                transition={{
+                  duration: v3Stage === 'hands_pull_apart' ? 0.34 : 0.72,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="relative origin-left"
+              >
+                <svg
+                  viewBox="0 0 140 190"
+                  className="w-28 sm:w-36 h-auto drop-shadow-[0_0_24px_rgba(192,132,252,0.5)] transform -scale-x-100"
+                  fill="none"
+                >
+                  <defs>
+                    <linearGradient id="handFillR" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#f5e6ff" />
+                      <stop offset="55%" stopColor="#d8b4fe" />
+                      <stop offset="100%" stopColor="#7e22ce" />
+                    </linearGradient>
+                  </defs>
+                  <path
+                    d="M42 162 L42 126 C31 118 22 103 16 88 C13 80 20 73 27 78 C32 82 37 91 42 98 L42 54 C42 46 53 46 53 54 L53 86 L56 32 C56 23 68 23 68 32 L68 83 L73 24 C73 15 86 15 86 24 L86 84 L92 36 C92 27 104 28 104 37 L101 102 C101 124 94 140 84 148 L84 162 Z"
+                    fill="url(#handFillR)"
+                    stroke="#ffffff"
+                    strokeWidth="2.5"
+                    strokeLinejoin="round"
+                  />
+                  <path d="M52 112 C64 106 80 107 91 115" stroke="#581c87" strokeWidth="2" strokeLinecap="round" opacity="0.5" />
+                  <path d="M55 128 C68 122 81 124 89 131" stroke="#581c87" strokeWidth="1.8" strokeLinecap="round" opacity="0.4" />
+                </svg>
+              </motion.div>
+            </div>
+          )}
+
+          {/* BRAND TEXT LOCKUP: "Now we're introducing GalaxyTok" -> centers "GalaxyTok" -> adds "V3" + Shakes */}
+          <AnimatePresence>
+            {showBrandStage && (
+              <motion.div
+                key="galaxytok-brand-stage"
+                initial={{ opacity: 0, scale: 0.94 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                className={`absolute inset-0 flex flex-col items-center justify-center text-center px-4 ${
+                  v3Stage === 'v3_shake' || v3Stage === 'fade_out' ? 'animate-galaxy-v3-shake' : ''
+                }`}
+              >
+                <motion.div
+                  layout
+                  className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-2"
+                >
+                  <AnimatePresence mode="popLayout">
+                    {showIntroducingPrefix && (
+                      <motion.span
+                        key="intro-prefix"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.38 } }}
+                        className="font-display text-2xl sm:text-4xl font-semibold text-white/90 tracking-tight"
+                      >
+                        Now we&apos;re introducing
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+
+                  <motion.span
+                    layout
+                    transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                    className="font-display text-5xl sm:text-7xl font-black tracking-tight inline-flex items-baseline gap-2.5"
+                  >
+                    <span>
+                      <span className="galaxy-text-sky">Galaxy</span>
+                      <span className="text-white drop-shadow-[0_0_24px_rgba(255,255,255,0.35)]">Tok</span>
+                    </span>
+                    <AnimatePresence>
+                      {showV3 && (
+                        <motion.span
+                          key="v3-badge"
+                          initial={{ opacity: 0, scale: 0.4, x: -10 }}
+                          animate={{ opacity: 1, scale: 1, x: 0 }}
+                          transition={{ type: 'spring', stiffness: 420, damping: 16 }}
+                          className="text-3xl sm:text-5xl font-black bg-gradient-to-r from-fuchsia-400 via-purple-300 to-cyan-300 bg-clip-text text-transparent drop-shadow-[0_0_22px_rgba(192,132,252,0.8)]"
+                        >
+                          V3
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </motion.span>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* BOTTOM DIALOGUE WITH WHITE LETTERS & ROLLING TEXT ANIMATION */}
+        <div className="absolute bottom-10 sm:bottom-14 left-0 right-0 z-30 flex justify-center px-6 pointer-events-none">
+          <AnimatePresence mode="wait">
+            {(v3Stage === 'palms_open' || v3Stage === 'palms_praying') && (
+              <motion.div
+                key={v3Stage}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.25 }}
+                className="text-center"
+              >
+                <p className="font-display text-2xl sm:text-4xl font-extrabold text-white tracking-wide drop-shadow-[0_4px_20px_rgba(0,0,0,0.9)] overflow-hidden inline-flex flex-wrap justify-center">
+                  {dialogueText.split('').map((ch, idx) => (
+                    <motion.span
+                      key={`${v3Stage}-${idx}`}
+                      initial={{ y: '115%', opacity: 0, rotateX: 35 }}
+                      animate={{ y: '0%', opacity: 1, rotateX: 0 }}
+                      transition={{
+                        duration: 0.42,
+                        delay: idx * 0.028,
+                        ease: [0.16, 1, 0.3, 1],
+                      }}
+                      className="inline-block whitespace-pre"
+                    >
+                      {ch}
+                    </motion.span>
+                  ))}
+                </p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </motion.div>
     );
   }
 
@@ -548,7 +886,7 @@ export function Home() {
   };
 
   return (
-    <div className="relative h-full w-full flex flex-col items-center bg-black md:bg-zinc-950 overflow-hidden">
+    <div className="v3-ui-reveal relative h-full w-full flex flex-col items-center bg-black md:bg-zinc-950 overflow-hidden">
       {/* 24-Hour Stories Tray */}
       <div className="w-full max-w-[500px] shrink-0">
         <StoriesBar />
@@ -1174,7 +1512,7 @@ export const VideoItem: React.FC<{
                         {youtubeError === 999 ? 'YouTube Blocked on Network' : 'Embedding Restricted by Creator'}
                       </p>
                       <p className="text-xs text-zinc-400 mt-1">
-                        {youtubeError === 999 ? 'Network/School filter detected. Auto-playing CentralTok clips...' : 'This video is restricted to YouTube by its owner. Skipping...'}
+                        {youtubeError === 999 ? 'Network/School filter detected. Auto-playing GalaxyTok clips...' : 'This video is restricted to YouTube by its owner. Skipping...'}
                       </p>
                       
                       <div className="mt-4 flex flex-col gap-2 w-full">
@@ -1471,7 +1809,7 @@ export const VideoItem: React.FC<{
                 <Music size={13} className="animate-[spin_4s_linear_infinite] text-[#25F4EE] shrink-0" />
                 <div className="overflow-hidden relative w-full">
                   <span className="inline-block animate-marquee whitespace-nowrap text-xs text-zinc-200">
-                    {track ? `${track.name} - ${track.artist}` : `original sound - @${video.user?.handle || 'creator'}`} • CentralTok
+                    {track ? `${track.name} - ${track.artist}` : `original sound - @${video.user?.handle || 'creator'}`} • GalaxyTok
                   </span>
                 </div>
               </div>

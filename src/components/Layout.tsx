@@ -217,7 +217,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       if (path.startsWith('/admin')) return 'Moderation Panel';
       if (path.startsWith('/upload')) return 'Upload';
       if (path.startsWith('/profile') || path.startsWith('/@')) return 'Profile';
-      return 'Browsing CentralTok';
+      return 'Browsing GalaxyTok';
     };
 
     const flushActivity = (actionLabel: string, minIntervalMs = 25_000) => {
@@ -321,7 +321,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           playNotificationSound(soundRef.current);
 
           if ('Notification' in window && Notification.permission === 'granted') {
-            new Notification('📢 CentralTok Announcement', {
+            new Notification('📢 GalaxyTok Announcement', {
               body: latest.title || 'New Forum announcement posted',
               icon: author?.avatarUrl
             });
@@ -396,7 +396,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           if ('Notification' in window && Notification.permission === 'granted') {
             try {
               const notif = new Notification(`${callerName} is calling you!`, {
-                body: 'Incoming call on CentralTok. Click to answer.',
+                body: 'Incoming call on GalaxyTok. Click to answer.',
                 icon: caller?.avatarUrl,
                 tag: `call_${call.id}`
               });
@@ -440,7 +440,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('message', handleMessage);
   }, [currentUser?.id]);
 
-  // Sync current user's CentralMusic state to Firestore efficiently (no per-second write spam)
+  // Sync current user's GalaxyMusic state to Firestore efficiently (no per-second write spam)
   const lastSyncedListeningRef = useRef<{
     title: string;
     streamUrl: string;
@@ -545,10 +545,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
       }
     };
 
+    const runMusicSync = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (!localStorage.getItem('aura_current_track')) return;
+      void syncLocalTrackToFirestore();
+    };
+
     window.addEventListener('message', handleMusicMessage);
     window.addEventListener('storage', handleStorage);
-    void syncLocalTrackToFirestore();
-    const interval = setInterval(() => { void syncLocalTrackToFirestore(); }, 5000);
+    runMusicSync();
+    const interval = setInterval(runMusicSync, 15_000);
     return () => {
       if (musicSyncTimer) clearTimeout(musicSyncTimer);
       window.removeEventListener('message', handleMusicMessage);
@@ -557,7 +563,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     };
   }, [currentUser?.id, currentUser?.showActivityStatus, currentUser?.isGhostMode]);
 
-  // Listen Along synchronization when following a host's CentralMusic session
+  // Listen Along synchronization when following a host's GalaxyMusic session
   const lastHostSyncSigRef = useRef<string>('');
   useEffect(() => {
     if (!listenAlongHostId) {
@@ -756,29 +762,48 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <BookmarkBanner />
       <AnnouncementBanner />
 
-      {/* TikTok Desktop Top Navigation Header */}
+      {/* GalaxyTok V3 Desktop Top Navigation Header */}
       {!isIntro && (
-        <header className="hidden md:flex items-center justify-between px-6 py-2 border-b border-zinc-200 dark:border-zinc-800/80 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-xl shrink-0 z-40">
-          {/* Logo with TikTok Cyan/Red-Pink Chromatic Note */}
+        <header className="hidden md:flex items-center justify-between px-6 py-2.5 border-b border-zinc-200/80 dark:border-purple-500/20 bg-white/95 dark:bg-[#090714]/90 backdrop-blur-xl shrink-0 z-40">
+          {/* GalaxyTok V3 Cosmic Infinity Logo */}
           <Link to="/" className="flex items-center gap-2.5 group select-none">
-            <div className="relative w-8 h-8 flex items-center justify-center">
-              <span className="absolute text-2xl font-black text-[#25F4EE] -translate-x-[2px] -translate-y-[1px] select-none opacity-90 transition-transform group-hover:-translate-x-[3px]">♪</span>
-              <span className="absolute text-2xl font-black text-[#FE2C55] translate-x-[2px] translate-y-[1px] select-none opacity-90 transition-transform group-hover:translate-x-[3px]">♪</span>
-              <span className="relative text-2xl font-black text-zinc-900 dark:text-white select-none">♪</span>
+            <div className="relative w-9 h-9 flex items-center justify-center">
+              <svg viewBox="0 0 64 36" className="w-9 h-6 drop-shadow-[0_0_10px_rgba(168,85,247,0.55)] transition-transform duration-300 group-hover:scale-105" fill="none">
+                <defs>
+                  <linearGradient id="gtNavInfinity" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#9333ea" />
+                    <stop offset="50%" stopColor="#e879f9" />
+                    <stop offset="100%" stopColor="#22d3ee" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d="M 32 18 C 38 6, 56 6, 56 18 C 56 30, 38 30, 32 18 C 26 6, 8 6, 8 18 C 8 30, 26 30, 32 18 Z"
+                  stroke="url(#gtNavInfinity)"
+                  strokeWidth="4.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             </div>
-            <span className="text-2xl font-black tracking-tight text-zinc-900 dark:text-white">
-              Central<span className="text-[#FE2C55]">Tok</span>
+            <span className="font-display text-2xl font-black tracking-tight text-zinc-900 dark:text-white inline-flex items-baseline gap-1">
+              <span>
+                <span className="galaxy-text-sky">Galaxy</span>
+                <span>Tok</span>
+              </span>
+              <span className="text-[10px] font-black uppercase tracking-widest bg-gradient-to-r from-purple-500 to-cyan-400 bg-clip-text text-transparent">
+                V3
+              </span>
             </span>
           </Link>
 
-          {/* TikTok Capsule Search Bar */}
+          {/* Cosmic Search Bar */}
           <div className="flex-1 max-w-md mx-8 select-text">
-            <form onSubmit={handleSearchSubmit} className="relative flex items-center bg-zinc-100 dark:bg-zinc-800/80 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 rounded-full px-4 py-2 border border-transparent focus-within:border-zinc-300 dark:focus-within:border-zinc-600 transition-all select-text">
+            <form onSubmit={handleSearchSubmit} className="relative flex items-center bg-zinc-100 dark:bg-zinc-900/90 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/90 rounded-full px-4 py-2 border border-transparent focus-within:border-purple-500/60 dark:focus-within:border-purple-400/60 focus-within:shadow-[0_0_18px_rgba(168,85,247,0.18)] transition-all select-text">
               <input 
                 type="text" 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search accounts and videos" 
+                placeholder="Search creators, schools, and videos" 
                 className="w-full bg-transparent text-sm outline-none text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 pr-2 select-text cursor-text pointer-events-auto"
               />
               {searchQuery && (
@@ -791,7 +816,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 </button>
               )}
               <div className="w-px h-4 bg-zinc-300 dark:bg-zinc-700 mx-2" />
-              <button type="submit" className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white p-1">
+              <button type="submit" className="text-zinc-400 hover:text-purple-500 dark:hover:text-purple-300 p-1 transition-colors">
                 <Search size={17} />
               </button>
             </form>
@@ -802,9 +827,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <Link 
               to="/upload"
               onClick={(e) => handleNavClick(e, '/upload')}
-              className="flex items-center gap-2 px-4 py-1.5 rounded-sm font-bold text-xs uppercase tracking-wider border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-all text-zinc-800 dark:text-zinc-200 shadow-sm"
+              className="flex items-center gap-2 px-4 py-1.5 rounded-lg font-bold text-xs uppercase tracking-wider border border-purple-500/30 dark:border-purple-400/30 hover:bg-purple-500/10 transition-all text-zinc-800 dark:text-zinc-100 shadow-sm"
             >
-              <PlusSquare size={16} />
+              <PlusSquare size={16} className="text-purple-500 dark:text-purple-400" />
               <span>Upload</span>
             </Link>
 
@@ -865,7 +890,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             {!currentUser ? (
               <button 
                 onClick={() => setShowAuthModal(true)}
-                className="px-6 py-2 rounded-md bg-[#FE2C55] hover:bg-[#e0264a] text-white font-bold text-sm shadow-md transition-all active:scale-95"
+                className="px-6 py-2 rounded-lg bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:opacity-95 text-white font-bold text-sm shadow-md shadow-purple-500/25 transition-all active:scale-95"
               >
                 Log in
               </button>
@@ -912,19 +937,19 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     onClick={(e) => handleNavClick(e, item.path)}
                     className={`wiggy-btn flex items-center gap-3.5 px-3 py-2.5 rounded-xl transition-all relative group ${
                       isActive 
-                        ? 'text-[#FE2C55] font-black bg-[#FE2C55]/10' 
-                        : 'hover:bg-zinc-100 dark:hover:bg-zinc-900 font-bold text-zinc-700 dark:text-zinc-300'
+                        ? 'text-purple-600 dark:text-purple-300 font-black bg-gradient-to-r from-purple-500/15 via-fuchsia-500/10 to-transparent' 
+                        : 'hover:bg-zinc-100 dark:hover:bg-zinc-900/80 font-bold text-zinc-700 dark:text-zinc-300'
                     }`}
                   >
-                    <item.icon className={`transition-all ${isActive ? 'fill-current scale-105 text-[#FE2C55]' : 'group-hover:scale-105'}`} size={22} strokeWidth={isActive ? 2.5 : 2} />
+                    <item.icon className={`transition-all ${isActive ? 'fill-current scale-105 text-purple-600 dark:text-purple-400' : 'group-hover:scale-105'}`} size={22} strokeWidth={isActive ? 2.5 : 2} />
                     <span className="text-base tracking-tight">{item.label}</span>
                     {isMessages && unreadCount > 0 && (
-                      <span className="ml-auto bg-[#FE2C55] text-white text-[10px] font-black px-2 py-0.5 rounded-full animate-bounce">
+                      <span className="ml-auto bg-gradient-to-r from-purple-600 to-pink-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full animate-bounce">
                         {unreadCount}
                       </span>
                     )}
                     {isActive && (
-                      <motion.div layoutId="nav-active" className="absolute left-0 w-1.5 h-6 bg-[#FE2C55] rounded-r-full" />
+                      <motion.div layoutId="nav-active" className="absolute left-0 w-1.5 h-6 bg-gradient-to-b from-purple-500 via-fuchsia-500 to-cyan-400 rounded-r-full" />
                     )}
                   </Link>
                 );
@@ -963,14 +988,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
               </div>
             )}
 
-            {/* Profile Frame & CentralPro Section */}
+            {/* Profile Frame & GalaxyPro Section */}
             <div className="py-3 space-y-3">
               {!currentUser ? (
-                <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-center space-y-2">
-                  <p className="text-xs text-zinc-500">Log in to like videos, comment, and follow creators.</p>
+                <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200 dark:border-purple-500/20 text-center space-y-2">
+                  <p className="text-xs text-zinc-500">Log in to like videos, comment, and follow creators across GalaxyTok.</p>
                   <button 
                     onClick={() => setShowAuthModal(true)}
-                    className="w-full py-2 bg-[#FE2C55] hover:bg-[#e0264a] text-white font-bold text-xs rounded-xl shadow-md transition-all active:scale-95"
+                    className="w-full py-2 bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:opacity-95 text-white font-bold text-xs rounded-xl shadow-md transition-all active:scale-95"
                   >
                     Log in
                   </button>
@@ -992,38 +1017,38 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 </div>
               )}
 
-              {/* CentralPro Section below person profile frame */}
+              {/* GalaxyPro Section below person profile frame */}
               <div 
                 onClick={() => setShowCentralProModal(true)}
-                className="group relative cursor-pointer overflow-hidden rounded-2xl p-2.5 bg-gradient-to-r from-blue-950/80 via-slate-900/80 to-indigo-950/80 border border-cyan-500/40 hover:border-cyan-400 hover:shadow-[0_0_20px_rgba(6,182,212,0.35)] transition-all duration-300"
+                className="group relative cursor-pointer overflow-hidden rounded-2xl p-2.5 bg-gradient-to-r from-purple-950/90 via-indigo-950/90 to-slate-900/90 border border-purple-400/40 hover:border-purple-300 hover:shadow-[0_0_22px_rgba(168,85,247,0.38)] transition-all duration-300"
               >
-                <div className="absolute inset-0 bg-gradient-to-r from-cyan-500/10 via-blue-500/10 to-indigo-500/10 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-r from-purple-500/15 via-fuchsia-500/10 to-cyan-500/15 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
                 <div className="relative flex items-center justify-between">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-400 via-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/30 group-hover:scale-110 group-hover:rotate-6 transition-transform shrink-0">
+                    <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-purple-500 via-fuchsia-500 to-cyan-400 flex items-center justify-center text-white shadow-md shadow-purple-500/30 group-hover:scale-110 group-hover:rotate-6 transition-transform shrink-0">
                       <Rocket size={16} className="animate-pulse" />
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-blue-200 to-indigo-200">
-                          CENTRALPRO
+                        <span className="text-xs font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-purple-200 via-fuchsia-200 to-cyan-200">
+                          GALAXYPRO
                         </span>
                         {currentUser?.isCentralPro ? (
                           <span className="text-[9px] px-1.5 py-0.2 bg-emerald-500/20 text-emerald-300 font-extrabold rounded-full border border-emerald-400/30">
                             PRO
                           </span>
                         ) : (
-                          <span className="text-[9px] px-1.5 py-0.2 bg-cyan-500/20 text-cyan-300 font-extrabold rounded-full border border-cyan-400/30">
+                          <span className="text-[9px] px-1.5 py-0.2 bg-purple-500/20 text-purple-200 font-extrabold rounded-full border border-purple-400/30">
                             $0.50
                           </span>
                         )}
                       </div>
-                      <p className="text-[10px] text-zinc-400 truncate group-hover:text-cyan-300 transition-colors">
+                      <p className="text-[10px] text-zinc-400 truncate group-hover:text-purple-200 transition-colors">
                         {currentUser?.isCentralPro ? 'Cosmic Perks Active' : 'Banners, Fonts & Perks'}
                       </p>
                     </div>
                   </div>
-                  <Sparkles size={14} className="text-cyan-400 shrink-0 animate-spin" style={{ animationDuration: '6s' }} />
+                  <Sparkles size={14} className="text-purple-300 shrink-0 animate-spin" style={{ animationDuration: '6s' }} />
                 </div>
               </div>
             </div>
@@ -1058,7 +1083,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <span className="hover:underline cursor-pointer">Privacy</span>
                 <Link to="/dmca" className="text-pink-500 font-bold hover:underline cursor-pointer">DMCA</Link>
               </div>
-              <p className="text-[10px] text-zinc-500">© 2026 CentralTok</p>
+              <p className="text-[10px] text-zinc-500">© 2026 GalaxyTok V3</p>
             </div>
           </motion.div>
         )}
@@ -1225,43 +1250,43 @@ export function Layout({ children }: { children: React.ReactNode }) {
           id="mobile-bottom-nav"
           animate={{ y: isGameActive ? 100 : 0 }}
           transition={{ duration: 0.5, ease: "easeInOut" }}
-          className="md:hidden fixed bottom-0 left-0 right-0 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-2xl border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-around px-2 py-3 z-50 rounded-t-3xl shadow-[0_-10px_40px_rgba(0,0,0,0.2)]"
+          className="md:hidden fixed bottom-0 left-0 right-0 bg-white/85 dark:bg-[#090714]/85 backdrop-blur-2xl border-t border-zinc-200 dark:border-purple-500/20 flex items-center justify-around px-2 py-3 z-50 rounded-t-3xl shadow-[0_-10px_40px_rgba(0,0,0,0.2)]"
         >
           <Link to="/" onClick={(e) => handleNavClick(e, '/')} className="p-2.5 relative group">
-            <Home size={26} className={location.pathname === '/' ? 'text-pink-600 fill-current drop-shadow-[0_0_8px_rgba(236,72,153,0.5)]' : 'text-zinc-500'} />
-            {location.pathname === '/' && <motion.div layoutId="mob-nav" className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-pink-600 rounded-full" />}
+            <Home size={26} className={location.pathname === '/' ? 'text-purple-500 fill-current drop-shadow-[0_0_8px_rgba(168,85,247,0.55)]' : 'text-zinc-500'} />
+            {location.pathname === '/' && <motion.div layoutId="mob-nav" className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-purple-500 rounded-full" />}
           </Link>
           <Link to="/explore" onClick={(e) => handleNavClick(e, '/explore')} className="p-2.5 relative">
-            <Compass size={26} className={location.pathname === '/explore' ? 'text-pink-600 fill-current drop-shadow-[0_0_8px_rgba(236,72,153,0.5)]' : 'text-zinc-500'} />
-            {location.pathname === '/explore' && <motion.div layoutId="mob-nav" className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-pink-600 rounded-full" />}
+            <Compass size={26} className={location.pathname === '/explore' ? 'text-purple-500 fill-current drop-shadow-[0_0_8px_rgba(168,85,247,0.55)]' : 'text-zinc-500'} />
+            {location.pathname === '/explore' && <motion.div layoutId="mob-nav" className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-purple-500 rounded-full" />}
           </Link>
           <Link to="/upload" onClick={(e) => handleNavClick(e, '/upload')} className="p-1 transform hover:scale-110 active:scale-95 transition-transform">
-            <div className="w-12 h-8 rounded-xl bg-gradient-to-br from-cyan-400 via-pink-500 to-purple-600 p-[2px] shadow-lg shadow-pink-500/20">
+            <div className="w-12 h-8 rounded-xl bg-gradient-to-br from-cyan-400 via-purple-500 to-fuchsia-600 p-[2px] shadow-lg shadow-purple-500/25">
               <div className="w-full h-full bg-black dark:bg-zinc-900 rounded-[10px] flex items-center justify-center">
                 <PlusSquare size={20} className="text-white" />
               </div>
             </div>
           </Link>
           <Link to="/forum" onClick={(e) => handleNavClick(e, '/forum')} className="p-2.5 relative">
-            <HelpCircle size={26} className={location.pathname.startsWith('/forum') ? 'text-pink-600 fill-current drop-shadow-[0_0_8px_rgba(236,72,153,0.5)]' : 'text-zinc-500'} />
-            {location.pathname.startsWith('/forum') && <motion.div layoutId="mob-nav" className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-pink-600 rounded-full" />}
+            <HelpCircle size={26} className={location.pathname.startsWith('/forum') ? 'text-purple-500 fill-current drop-shadow-[0_0_8px_rgba(168,85,247,0.55)]' : 'text-zinc-500'} />
+            {location.pathname.startsWith('/forum') && <motion.div layoutId="mob-nav" className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-purple-500 rounded-full" />}
           </Link>
           <Link to="/messages" onClick={(e) => handleNavClick(e, '/messages')} className="p-2.5 relative">
-            <MessageSquare size={26} className={location.pathname === '/messages' ? 'text-pink-600 fill-current drop-shadow-[0_0_8px_rgba(236,72,153,0.5)]' : 'text-zinc-500'} />
+            <MessageSquare size={26} className={location.pathname === '/messages' ? 'text-purple-500 fill-current drop-shadow-[0_0_8px_rgba(168,85,247,0.55)]' : 'text-zinc-500'} />
             {unreadCount > 0 && (
-              <span className="absolute top-1 right-1 bg-pink-600 text-white text-[8px] font-black w-4 h-4 rounded-full flex items-center justify-center border-2 border-white dark:border-zinc-950">
+              <span className="absolute top-1 right-1 bg-purple-600 text-white text-[8px] font-black w-4 h-4 rounded-full flex items-center justify-center border-2 border-white dark:border-zinc-950">
                 {unreadCount}
               </span>
             )}
-            {location.pathname === '/messages' && <motion.div layoutId="mob-nav" className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-pink-600 rounded-full" />}
+            {location.pathname === '/messages' && <motion.div layoutId="mob-nav" className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-purple-500 rounded-full" />}
           </Link>
           <Link to={currentUser ? `/profile/${currentUser.handle}` : '#'} onClick={(e) => handleNavClick(e, currentUser ? `/profile/${currentUser.handle}` : '#')} className="p-2.5 relative">
             {currentUser ? (
-              <img src={currentUser.avatarUrl || undefined} className={`w-8 h-8 rounded-full bg-zinc-200 dark:bg-zinc-800 object-cover border-2 transition-all ${location.pathname.includes('/profile') ? 'border-pink-600 scale-110 shadow-[0_0_10px_rgba(236,72,153,0.4)]' : 'border-zinc-300 dark:border-zinc-700'}`} alt="" />
+              <img src={currentUser.avatarUrl || undefined} className={`w-8 h-8 rounded-full bg-zinc-200 dark:bg-zinc-800 object-cover border-2 transition-all ${location.pathname.includes('/profile') ? 'border-purple-500 scale-110 shadow-[0_0_10px_rgba(168,85,247,0.45)]' : 'border-zinc-300 dark:border-zinc-700'}`} alt="" />
             ) : (
               <User size={26} className="text-zinc-500" />
             )}
-            {location.pathname.includes('/profile') && <motion.div layoutId="mob-nav" className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-pink-600 rounded-full" />}
+            {location.pathname.includes('/profile') && <motion.div layoutId="mob-nav" className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-purple-500 rounded-full" />}
           </Link>
         </motion.div>
       )}
@@ -1374,8 +1399,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <button
               onClick={() => {
                 setActiveGameUrl('Apps/CentralMusic.html');
-                setActiveGameTitle('Central Music');
-                setMiniPlayerTitle('Central Music');
+                setActiveGameTitle('Galaxy Music');
+                setMiniPlayerTitle('Galaxy Music');
                 setMiniPlayerActive(false);
                 setIsGameActive(true);
                 localStorage.setItem('aura_in_music_app', 'true');
@@ -1443,7 +1468,7 @@ export function LiveComingSoonModal({ isOpen, onClose }: { isOpen: boolean; onCl
         </div>
 
         <div className="inline-block px-3 py-1 rounded-full bg-[#FE2C55]/15 border border-[#FE2C55]/30 text-[#FE2C55] text-xs font-black uppercase tracking-wider mb-2">
-          CentralTok Broadcasts
+          GalaxyTok Broadcasts
         </div>
 
         <h3 className="text-2xl font-black tracking-tight text-white mb-2">
@@ -1478,7 +1503,7 @@ export function LiveComingSoonModal({ isOpen, onClose }: { isOpen: boolean; onCl
           onClick={onClose}
           className="w-full py-3.5 bg-gradient-to-r from-[#FE2C55] to-red-600 hover:from-[#e0264a] hover:to-red-700 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-[#FE2C55]/30 transition-all hover:scale-[1.02] active:scale-[0.98]"
         >
-          Back to CentralTok
+          Back to GalaxyTok
         </button>
       </div>
     </div>
@@ -1496,13 +1521,13 @@ function IframeDomainNotice() {
       const referrer = document.referrer || '';
 
       let matched =
-        hostname.includes('windows11-unblocked.pages.dev') ||
-        href.includes('windows11-unblocked.pages.dev') ||
-        referrer.includes('windows11-unblocked.pages.dev');
+        hostname.includes('thegoogleclassroom.github.io') ||
+        href.includes('thegoogleclassroom.github.io') ||
+        referrer.includes('thegoogleclassroom.github.io');
 
       if (!matched && window.location.ancestorOrigins) {
         for (let i = 0; i < window.location.ancestorOrigins.length; i++) {
-          if (window.location.ancestorOrigins[i].includes('windows11-unblocked.pages.dev')) {
+          if (window.location.ancestorOrigins[i].includes('thegoogleclassroom.github.io')) {
             matched = true;
             break;
           }
@@ -1536,12 +1561,12 @@ function IframeDomainNotice() {
         transition={{ type: 'spring', stiffness: 350, damping: 25 }}
         className={`relative flex items-center shadow-2xl backdrop-blur-xl border border-white/20 transition-all duration-300 cursor-pointer overflow-hidden ${
           isHovered
-            ? 'bg-zinc-900/95 text-white rounded-2xl p-4 max-w-sm sm:max-w-md ring-2 ring-pink-500/50 shadow-pink-500/30'
-            : 'bg-zinc-900/90 hover:bg-zinc-800 text-pink-500 rounded-full p-3 shadow-lg hover:scale-110 ring-1 ring-zinc-700/60'
+            ? 'bg-zinc-900/95 text-white rounded-2xl p-4 max-w-sm sm:max-w-md ring-2 ring-violet-500/50 shadow-violet-500/30'
+            : 'bg-zinc-900/90 hover:bg-zinc-800 text-fuchsia-400 rounded-full p-3 shadow-lg hover:scale-110 ring-1 ring-zinc-700/60'
         }`}
       >
         <div className="flex items-center gap-3 shrink-0">
-          <div className="w-9 h-9 rounded-full bg-pink-500/20 flex items-center justify-center text-pink-500 shadow-inner">
+          <div className="w-9 h-9 rounded-full bg-violet-500/20 flex items-center justify-center text-fuchsia-400 shadow-inner">
             <Info size={22} className={isHovered ? 'animate-pulse' : ''} />
           </div>
         </div>
@@ -1556,13 +1581,13 @@ function IframeDomainNotice() {
           >
             <span>This is being ran in Iframe, enter </span>
             <a
-              href="https://thegoogleclassroom.github.io/windows11tiktok/#/"
+              href="https://windows11-unblocked.pages.dev/#/"
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
-              className="text-pink-400 hover:text-pink-300 underline font-semibold break-all inline-block"
+              className="text-fuchsia-400 hover:text-fuchsia-300 underline font-semibold break-all inline-block"
             >
-              https://thegoogleclassroom.github.io/windows11tiktok/#/
+              https://windows11-unblocked.pages.dev/#/
             </a>
             <span> for more features</span>
           </motion.div>
@@ -1675,10 +1700,10 @@ function CentralProModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => 
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-lg font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-blue-200 to-indigo-200">
-                  CENTRALPRO
+                <h2 className="text-lg font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-fuchsia-200 to-cyan-200">
+                  GALAXYPRO
                 </h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-500/20 text-purple-200 border border-purple-400/40">
                   COSMIC PASS
                 </span>
               </div>
@@ -1688,11 +1713,11 @@ function CentralProModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => 
           <div className="flex items-center gap-2">
             <button
               onClick={() => setExplosionKey(k => k + 1)}
-              className="px-2.5 py-1.5 text-xs font-bold text-cyan-300 bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-500/30 rounded-xl flex items-center gap-1.5 transition-colors"
-              title="Re-play CT Blast"
+              className="px-2.5 py-1.5 text-xs font-bold text-purple-200 bg-purple-950/60 hover:bg-purple-900/60 border border-purple-500/30 rounded-xl flex items-center gap-1.5 transition-colors"
+              title="Re-play Galaxy Blast"
             >
-              <Sparkles size={13} className="text-cyan-400" />
-              <span>Blast CT</span>
+              <Sparkles size={13} className="text-purple-300" />
+              <span>Blast GT</span>
             </button>
             <button 
               onClick={onClose}
@@ -1706,7 +1731,7 @@ function CentralProModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => 
         {/* Scrollable Body */}
         <div className="relative z-10 flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
           
-          {/* 1. CT BLOWING UP ANIMATION (Blue Color) + SPACESHIP HOVERING WITH FIRE ANIMATION */}
+          {/* 1. GT BLOWING UP ANIMATION + SPACESHIP HOVERING WITH FIRE ANIMATION */}
           <div className="relative overflow-hidden rounded-2xl border border-cyan-500/40 bg-gradient-to-b from-blue-950/60 via-slate-950/90 to-black p-6 flex flex-col items-center justify-center min-h-[220px]">
             {/* Blue CT Shockwaves & Shard Explosions */}
             <AnimatePresence mode="wait">
@@ -1751,7 +1776,7 @@ function CentralProModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => 
               </div>
             </AnimatePresence>
 
-            {/* CT Logo Detonation Display */}
+            {/* GT Logo Detonation Display */}
             <div className="relative z-10 flex flex-col items-center mb-3">
               <motion.div 
                 key={`ct-emblem-${explosionKey}`}
@@ -1760,15 +1785,15 @@ function CentralProModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => 
                 transition={{ duration: 0.8, ease: "easeOut" }}
                 className="relative flex items-center justify-center"
               >
-                <span className="text-4xl sm:text-5xl font-black tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-blue-400 to-indigo-300 drop-shadow-[0_0_25px_rgba(6,182,212,0.9)]">
-                  CT
+                <span className="text-4xl sm:text-5xl font-black tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-fuchsia-300 to-cyan-300 drop-shadow-[0_0_25px_rgba(168,85,247,0.9)]">
+                  GT
                 </span>
-                <span className="absolute -top-1 -right-7 text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-lg shadow-cyan-500/50">
-                  BLAST
+                <span className="absolute -top-1 -right-7 text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-gradient-to-r from-purple-500 to-cyan-500 text-white shadow-lg shadow-purple-500/50">
+                  V3
                 </span>
               </motion.div>
-              <p className="text-[11px] font-mono tracking-widest text-cyan-300/80 uppercase mt-1">
-                SYSTEM OVERLOAD • CENTRALTOK PRIME
+              <p className="text-[11px] font-mono tracking-widest text-purple-200/80 uppercase mt-1">
+                SYSTEM OVERLOAD • GALAXYTOK PRIME
               </p>
             </div>
 
@@ -1870,9 +1895,9 @@ function CentralProModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => 
           {/* 2. THE SCREEN: FULL PREVIEW OF THEIR PROFILE WITH NEW FEATURES */}
           <div className="rounded-2xl border-2 border-cyan-500/50 bg-[#070e1e]/90 p-5 shadow-2xl relative overflow-hidden">
             {/* Screen Cyber HUD Corner Accents */}
-            <div className="absolute top-2 left-2 text-[9px] font-mono text-cyan-400 tracking-widest uppercase flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
-              LIVE SCREEN PREVIEW • CENTRALPRO ENGINE
+            <div className="absolute top-2 left-2 text-[9px] font-mono text-purple-300 tracking-widest uppercase flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-purple-400 animate-ping" />
+              LIVE SCREEN PREVIEW • GALAXYPRO ENGINE
             </div>
             <div className="absolute top-2 right-2 text-[9px] font-mono text-cyan-400 tracking-widest uppercase">
               FEED RESILIENT [VIP]
@@ -1930,10 +1955,10 @@ function CentralProModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => 
                   <CentralProBadge />
                 </div>
                 <p className="text-xs text-zinc-400 font-mono mt-0.5">
-                  @{currentUser?.handle || 'pilot'} • CentralPro Member 🚀
+                  @{currentUser?.handle || 'pilot'} • GalaxyPro Member 🚀
                 </p>
                 <p className="text-xs text-zinc-300 mt-1 line-clamp-1">
-                  {currentUser?.bio || 'Living in deep space. CentralPro gives me cosmic powers!'}
+                  {currentUser?.bio || 'Living in deep space. GalaxyPro gives me cosmic powers!'}
                 </p>
               </div>
             </div>
@@ -1956,14 +1981,14 @@ function CentralProModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => 
                   >
                     <p className="text-[10px] text-zinc-500 font-bold">{f.label}</p>
                     <p className={`text-xs truncate mt-0.5 ${f.id || 'font-sans'}`}>
-                      {currentUser?.username || 'CentralPilot'}
+                      {currentUser?.username || 'GalaxyPilot'}
                     </p>
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* CentralPro Perks List Breakdown */}
+            {/* GalaxyPro Perks List Breakdown */}
             <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-4 border-t border-cyan-500/20">
               <div className="flex items-start gap-2 p-2 bg-white/5 rounded-xl">
                 <Check size={16} className="text-cyan-400 shrink-0 mt-0.5" />
@@ -1989,7 +2014,7 @@ function CentralProModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => 
               <div className="flex items-start gap-2 p-2 bg-white/5 rounded-xl">
                 <Check size={16} className="text-cyan-400 shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-xs font-bold text-white">Exclusive CentralPro Badge</p>
+                  <p className="text-xs font-bold text-white">Exclusive GalaxyPro Badge</p>
                   <p className="text-[10px] text-zinc-400">Cooler cosmic rocket badge instead of standard checkmark.</p>
                 </div>
               </div>
@@ -2018,7 +2043,7 @@ function CentralProModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => 
                   <span className="text-xs text-zinc-400 font-semibold">one-time / lifetime</span>
                 </div>
                 <p className="text-[11px] text-zinc-300 mt-2">
-                  Pay once and keep CentralPro perks permanently. Never renews.
+                  Pay once and keep GalaxyPro perks permanently. Never renews.
                 </p>
               </div>
 
@@ -2117,7 +2142,7 @@ function CentralProModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => 
                   Payment Note Requirement
                 </h3>
                 <div className="p-4 bg-red-950/60 border-2 border-red-500/80 rounded-2xl my-3 text-red-200 text-sm font-black leading-relaxed shadow-lg shadow-red-950/50">
-                  "Make a note saying your username in centraltok, to confirm your purchase, if not THERE ARE NO REFUNDS!!"
+                  "Make a note saying your username in galaxytok, to confirm your purchase, if not THERE ARE NO REFUNDS!!"
                 </div>
                 <p className="text-xs text-zinc-400 mb-5 leading-relaxed">
                   Cashtag <span className="text-emerald-400 font-bold">$ZaelLac</span> has been copied. In Cash App, make sure to write <span className="text-cyan-300 font-bold">@{currentUser?.handle || 'your_username'}</span> in the note field before sending payment.
@@ -2136,10 +2161,10 @@ function CentralProModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => 
           {/* Purchase Confirmation Flow */}
           <div className="pt-2">
             {isAlreadyActive ? (
-              <div className="p-4 rounded-2xl bg-cyan-950/40 border border-cyan-400/50 text-center space-y-1">
-                <div className="flex items-center justify-center gap-2 text-cyan-300 font-black text-sm">
-                  <Sparkles size={16} className="text-cyan-400" />
-                  <span>Your CentralPro Membership is Active!</span>
+              <div className="p-4 rounded-2xl bg-purple-950/40 border border-purple-400/50 text-center space-y-1">
+                <div className="flex items-center justify-center gap-2 text-purple-200 font-black text-sm">
+                  <Sparkles size={16} className="text-purple-300" />
+                  <span>Your GalaxyPro Membership is Active!</span>
                 </div>
                 <p className="text-xs text-zinc-400">
                   You have all cosmic perks, banners, fonts, and the exclusive rocket badge unlocked.
@@ -2427,7 +2452,7 @@ function QualityComparisonModal({
                 </div>
                 <div className="flex items-center gap-3 p-2.5 rounded-lg bg-zinc-900 border border-zinc-800">
                   <div className="w-9 h-9 rounded-lg bg-emerald-600 flex items-center justify-center text-white font-black text-sm shrink-0">
-                    CT
+                    GT
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-bold text-white truncate">Flat, Instant Response</p>
@@ -2463,23 +2488,23 @@ function QualityComparisonModal({
 
           {/* HIGH QUALITY CARD */}
           <div
-            className={`relative rounded-2xl border p-5 flex flex-col justify-between bg-gradient-to-b from-zinc-900 via-zinc-900 to-[#190914] overflow-hidden transition-all ${
-              currentMode === 'high' ? 'border-pink-500 ring-2 ring-pink-500/30' : 'border-pink-500/40 hover:border-pink-500'
+            className={`relative rounded-2xl border p-5 flex flex-col justify-between bg-gradient-to-b from-zinc-900 via-zinc-900 to-[#160a24] overflow-hidden transition-all ${
+              currentMode === 'high' ? 'border-purple-500 ring-2 ring-purple-500/30' : 'border-purple-500/40 hover:border-purple-500'
             }`}
           >
             <div>
               <div className="flex items-center justify-between gap-2 mb-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#FE2C55] to-cyan-400 flex items-center justify-center text-white shadow-lg shadow-pink-500/30">
+                  <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-600 via-fuchsia-500 to-cyan-400 flex items-center justify-center text-white shadow-lg shadow-purple-500/30">
                     <Sparkles size={20} />
                   </div>
                   <div>
                     <h3 className="text-lg font-black text-white">High Quality</h3>
-                    <p className="text-[11px] font-semibold text-pink-400">Wiggy Physics & Full FX</p>
+                    <p className="text-[11px] font-semibold text-purple-300">Wiggy Physics & Full FX</p>
                   </div>
                 </div>
                 {currentMode === 'high' && (
-                  <span className="px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300 text-[10px] font-black uppercase">
+                  <span className="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[10px] font-black uppercase">
                     Active
                   </span>
                 )}
@@ -2487,8 +2512,8 @@ function QualityComparisonModal({
 
               {/* Interactive Wiggy Physics Preview Box */}
               <MotionConfig reducedMotion="never">
-                <div className="rounded-xl bg-black/70 border border-pink-500/30 p-3.5 mb-4">
-                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-pink-400 mb-2">
+                <div className="rounded-xl bg-black/70 border border-purple-500/30 p-3.5 mb-4">
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-purple-300 mb-2">
                     <span>Live Preview (Hover / Tap)</span>
                     <span>Wiggy Physics ON</span>
                   </div>
@@ -2500,14 +2525,14 @@ function QualityComparisonModal({
                     whileTap={{ scale: 0.93, rotate: 2 }}
                     transition={{ type: 'spring', stiffness: 420, damping: 14 }}
                     onClick={() => setPreviewWiggleCount((c) => c + 1)}
-                    className="flex items-center gap-3 p-2.5 rounded-lg bg-gradient-to-r from-pink-600/25 via-purple-600/20 to-cyan-500/25 border border-pink-400/40 cursor-pointer select-none shadow-lg shadow-pink-500/15"
+                    className="flex items-center gap-3 p-2.5 rounded-lg bg-gradient-to-r from-purple-600/25 via-fuchsia-600/20 to-cyan-500/25 border border-purple-400/40 cursor-pointer select-none shadow-lg shadow-purple-500/15"
                   >
                     <motion.div
                       animate={{ y: [-2, 2, -2], rotate: [-2, 2, -2] }}
                       transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-                      className="w-9 h-9 rounded-lg bg-gradient-to-tr from-[#FE2C55] to-cyan-400 flex items-center justify-center text-white font-black text-sm shrink-0 shadow-md"
+                      className="w-9 h-9 rounded-lg bg-gradient-to-tr from-purple-600 to-cyan-400 flex items-center justify-center text-white font-black text-sm shrink-0 shadow-md"
                     >
-                      CT
+                      GT
                     </motion.div>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-bold text-white truncate">Springy & Wiggy Motion!</p>

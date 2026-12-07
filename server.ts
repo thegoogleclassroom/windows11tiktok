@@ -51,8 +51,8 @@ async function startServer() {
       owner: OWNER_NAME,
       publicConfigured,
       devConfigured,
-      publicSpaceName: "CentralTok Updates",
-      devSpaceName: "CentralTok Dev - Updates",
+      publicSpaceName: "GalaxyTok Updates",
+      devSpaceName: "GalaxyTok Dev - Updates",
     });
   };
 
@@ -62,10 +62,10 @@ async function startServer() {
   const handleGoogleSpaceWebhook = async (req: express.Request, res: express.Response) => {
     try {
       const {
-        title = "CentralTok Site Updated",
+        title = "GalaxyTok Site Updated",
         summary = "Site update pushed cleanly.",
         updatedBy = OWNER_NAME,
-        pageUrl = "https://thegoogleclassroom.github.io/windows11tiktok/",
+        pageUrl = "https://windows11-unblocked.pages.dev/#/",
         category = "Update Log",
         action,
         targetId,
@@ -93,10 +93,10 @@ async function startServer() {
 
       const targetHooks: Array<{ kind: "dev" | "public"; url: string; spaceName: string }> = [];
       if (wantDev && devWebhookUrl) {
-        targetHooks.push({ kind: "dev", url: devWebhookUrl, spaceName: "CentralTok Dev - Updates" });
+        targetHooks.push({ kind: "dev", url: devWebhookUrl, spaceName: "GalaxyTok Dev - Updates" });
       }
       if (wantPublic && publicWebhookUrl) {
-        targetHooks.push({ kind: "public", url: publicWebhookUrl, spaceName: "CentralTok Updates" });
+        targetHooks.push({ kind: "public", url: publicWebhookUrl, spaceName: "GalaxyTok Updates" });
       }
 
       if (targetHooks.length === 0) {
@@ -128,7 +128,7 @@ async function startServer() {
 
       const safePageUrl = /^https?:\/\//i.test(String(pageUrl))
         ? String(pageUrl)
-        : "https://thegoogleclassroom.github.io/windows11tiktok/";
+        : "https://windows11-unblocked.pages.dev/#/";
 
       const normalizedChanges: string[] = Array.isArray(changes)
         ? changes
@@ -186,7 +186,7 @@ async function startServer() {
         }
 
         if (rawList.length === 0) {
-          const fallback = sanitizeUserFacingText(publicTitle || title) || "New updates and improvements are now live on CentralTok.";
+          const fallback = sanitizeUserFacingText(publicTitle || title) || "New updates and improvements are now live on GalaxyTok.";
           rawList.push(fallback);
         }
 
@@ -197,7 +197,7 @@ async function startServer() {
       };
 
       const summaryStr = String(summary || "");
-      const titleStr = String(title || "CentralTok Site Updated").slice(0, 120);
+      const titleStr = String(title || "GalaxyTok Site Updated").slice(0, 120);
       const actorStr = String(updatedBy || OWNER_NAME).slice(0, 60);
       const categoryStr = String(category || "Update Log").slice(0, 60);
       const actionMeta = [action ? `Action: ${action}` : "", targetId ? `Target: ${targetId}` : ""].filter(Boolean).join(" • ");
@@ -213,7 +213,7 @@ async function startServer() {
         });
       };
 
-      // 1. Developer Space (CentralTok Dev - Updates)
+      // 1. Developer Space (GalaxyTok Dev - Updates)
       const devTarget = targetHooks.find((t) => t.kind === "dev");
       if (devTarget) {
         const changesPreview = normalizedChanges.slice(0, 12).join("\n") +
@@ -296,7 +296,7 @@ async function startServer() {
               card: {
                 header: {
                   title: titleStr,
-                  subtitle: `CentralTok Dev - Updates • Owner: ${OWNER_NAME}`,
+                  subtitle: `GalaxyTok Dev - Updates • Owner: ${OWNER_NAME}`,
                   imageUrl: "https://github.githubassets.com/favicons/favicon.png",
                   imageType: "CIRCLE"
                 },
@@ -309,7 +309,7 @@ async function startServer() {
         const devUpstream = await postToEndpoint(devTarget.url, `${resolvedThreadKey}-dev`, devPrimaryPayload);
         if (!devUpstream.ok) {
           const errText = await devUpstream.text();
-          return res.status(devUpstream.status).json({ error: errText || "CentralTok Dev - Updates webhook rejected payload." });
+          return res.status(devUpstream.status).json({ error: errText || "GalaxyTok Dev - Updates webhook rejected payload." });
         }
 
         const fullChangesText = normalizedChanges.join("\n");
@@ -351,10 +351,10 @@ async function startServer() {
         deliverySpaces.push(devTarget.spaceName);
       }
 
-      // 2. Public / Non-Admin Space (CentralTok Updates)
+      // 2. Public / Non-Admin Space (GalaxyTok Updates)
       const publicTarget = targetHooks.find((t) => t.kind === "public");
       if (publicTarget) {
-        const cleanTitle = (sanitizeUserFacingText(publicTitle || titleStr) || "CentralTok Update").slice(0, 120);
+        const cleanTitle = (sanitizeUserFacingText(publicTitle || titleStr) || "GalaxyTok Update").slice(0, 120);
         const orderedItems = buildOrderedPublicList();
         const orderedText = orderedItems.join("\n");
         const previewItems = orderedItems.slice(0, 12).join("\n") +
@@ -368,7 +368,7 @@ async function startServer() {
               card: {
                 header: {
                   title: cleanTitle,
-                  subtitle: `CentralTok Updates • Owner: ${OWNER_NAME}`,
+                  subtitle: `GalaxyTok Updates • Owner: ${OWNER_NAME}`,
                   imageUrl: "https://github.githubassets.com/favicons/favicon.png",
                   imageType: "CIRCLE"
                 },
@@ -395,7 +395,7 @@ async function startServer() {
                         buttonList: {
                           buttons: [
                             {
-                              text: "Open CentralTok",
+                              text: "Open GalaxyTok",
                               onClick: { openLink: { url: safePageUrl } }
                             }
                           ]
@@ -412,7 +412,7 @@ async function startServer() {
         const publicUpstream = await postToEndpoint(publicTarget.url, `${resolvedThreadKey}-public`, publicPayload);
         if (!publicUpstream.ok) {
           const errText = await publicUpstream.text();
-          return res.status(publicUpstream.status).json({ error: errText || "CentralTok Updates webhook rejected payload." });
+          return res.status(publicUpstream.status).json({ error: errText || "GalaxyTok Updates webhook rejected payload." });
         }
 
         if (orderedItems.length > 12 || orderedText.length > 1200) {
@@ -467,7 +467,7 @@ async function startServer() {
     try {
       const { history = [], prompt, videoContext = {} } = req.body || {};
       
-      const systemInstruction = `You are a helpful, friendly, and witty AI video assistant inside CentralTok.
+      const systemInstruction = `You are a helpful, friendly, and witty AI video assistant inside GalaxyTok.
 You watched the video clip with the user.
 Video Context:
 - Description / Title: "${videoContext.description || 'Unknown'}"
@@ -566,7 +566,7 @@ Answer any questions the user has about this video, explain what is happening in
       const ai = getAiClient();
       if (!ai) return res.status(503).json({ error: "AI Service Unavailable" });
 
-      const prompt = `You are a search engine for "CentralTok", a short-form video app like TikTok.
+      const prompt = `You are a search engine for "GalaxyTok", a short-form video app like TikTok.
 User is searching for: "${q}"
 Generate 6 diverse and highly relevant video search results. 
 Each result must be a JSON object with:

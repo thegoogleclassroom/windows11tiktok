@@ -4,7 +4,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import Cropper from 'react-easy-crop';
 import { 
   getUsers, getUserFresh, getUserByHandle, getVideos, saveUsers, deleteVideoFromDB, getAppeals, saveAppeals, 
-  updateUser, submitVerificationRequest, subscribeToUserDoc, isFirebasePartDisabledNow, FIREBASE_OUTAGE_MESSAGE
+  updateUser, submitVerificationRequest, subscribeToUserDoc, isFirebasePartDisabledNow, FIREBASE_OUTAGE_MESSAGE,
+  isReadQuotaBlocked
 } from '../lib/db';
 import { User, Video, Appeal } from '../types';
 import { useAppStore } from '../store';
@@ -141,29 +142,47 @@ export function Profile() {
     loadProfile();
   }, [handle, currentUser?.id, showEdit]);
 
-  // Real-time subscription to profileUser for live listening indicator updates
+  // Real-time subscription + gated fallback refresh only if onSnapshot hasn't updated recently
   useEffect(() => {
     if (!profileUser?.id) return;
-    const unsub = subscribeToUserDoc(profileUser.id, (updated) => {
+    const targetId = profileUser.id;
+    let lastSnapshotAt = 0;
+
+    const unsub = subscribeToUserDoc(targetId, (updated) => {
       if (updated) {
+        lastSnapshotAt = Date.now();
         setProfileUser(prev => prev ? { ...prev, ...updated } : updated);
       }
     });
+
     const onLocalListeningUpdate = (e: Event) => {
       const detail = (e as CustomEvent)?.detail;
-      if (detail && detail.userId === profileUser.id) {
+      if (detail && detail.userId === targetId) {
         setProfileUser(prev => prev ? { ...prev, listeningState: detail.listeningState || undefined } : prev);
       }
     };
     const onStorageChange = (e: StorageEvent) => {
-      if (e.key === 'aura_current_track' && currentUser?.id === profileUser.id) {
+      if (e.key === 'aura_current_track' && currentUser?.id === targetId) {
         setNowTick(Date.now());
       }
     };
     window.addEventListener('ct-user-listening-updated', onLocalListeningUpdate);
     window.addEventListener('storage', onStorageChange);
+
+    const poll = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (isReadQuotaBlocked()) return;
+      if (Date.now() - lastSnapshotAt < 55_000) return;
+      getUserFresh(targetId).then((fresh) => {
+        if (fresh) {
+          setProfileUser(prev => prev ? { ...prev, ...fresh } : fresh);
+        }
+      }).catch(() => {});
+    }, 60_000);
+
     return () => {
       unsub();
+      clearInterval(poll);
       window.removeEventListener('ct-user-listening-updated', onLocalListeningUpdate);
       window.removeEventListener('storage', onStorageChange);
     };
@@ -179,21 +198,6 @@ export function Profile() {
     }, showListeningModal ? 250 : 15_000);
     return () => clearInterval(id);
   }, [showListeningModal, profileUser?.id]);
-
-  // Periodically refresh profileUser doc from server in case onSnapshot is throttled
-  useEffect(() => {
-    if (!profileUser?.id) return;
-    const targetId = profileUser.id;
-    const poll = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      getUserFresh(targetId).then((fresh) => {
-        if (fresh) {
-          setProfileUser(prev => prev ? { ...prev, ...fresh } : fresh);
-        }
-      }).catch(() => {});
-    }, 25_000);
-    return () => clearInterval(poll);
-  }, [profileUser?.id]);
 
   const activeListeningState = React.useMemo(() => {
     let ls = profileUser?.listeningState;
@@ -312,7 +316,7 @@ export function Profile() {
           </div>
         )}
         
-        {/* Profile Banner (CentralPro or custom) */}
+        {/* Profile Banner (GalaxyPro or custom) */}
         {profileUser.profileBannerUrl && !profileUser.isSystemWiped && (
           <div className="w-full h-36 md:h-48 overflow-hidden relative">
             <img 
@@ -491,7 +495,7 @@ export function Profile() {
                       <div className="flex items-center gap-1.5">
                         <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping shrink-0" />
                         <span className="text-[9px] font-black uppercase tracking-widest text-cyan-300">
-                          CentralMusic {ls.isPlaying ? '• Live' : '• Paused'}
+                          GalaxyMusic {ls.isPlaying ? '• Live' : '• Paused'}
                         </span>
                       </div>
                       <p className="text-xs sm:text-sm font-extrabold text-white truncate max-w-[200px] sm:max-w-[260px] group-hover:text-cyan-200 transition-colors">
@@ -833,7 +837,7 @@ export function Profile() {
         <ThemePreviewModal user={currentUser} onClose={() => setShowThemePreview(false)} />
       )}
 
-      {/* Live CentralMusic Detail & Listen Along Modal */}
+      {/* Live GalaxyMusic Detail & Listen Along Modal */}
       <AnimatePresence>
         {showListeningModal && activeListeningState && (() => {
           const ls = activeListeningState!;
@@ -866,8 +870,8 @@ export function Profile() {
 
             setListenAlongHostId(profileUser.id);
             setActiveGameUrl('Apps/CentralMusic.html');
-            setActiveGameTitle('Central Music');
-            setMiniPlayerTitle('Central Music');
+            setActiveGameTitle('Galaxy Music');
+            setMiniPlayerTitle('Galaxy Music');
             setMiniPlayerActive(false);
             setIsGameActive(true);
             setShowListeningModal(false);
@@ -943,7 +947,7 @@ export function Profile() {
                     <span>Listen Along</span>
                   </button>
                   <p className="text-[10px] text-zinc-400 mt-2.5">
-                    Opens CentralMusic synced to their exact timeline and auto-plays new tracks when theirs changes.
+                    Opens GalaxyMusic synced to their exact timeline and auto-plays new tracks when theirs changes.
                   </p>
                 </div>
               </motion.div>
@@ -1304,15 +1308,15 @@ function EditProfileModal({ user, onClose }: { user: User, onClose: () => void }
               <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-4">
                 <div className="flex items-center justify-between">
                   <label className="text-sm font-bold flex items-center gap-2">
-                    <Sparkles size={16} className="text-cyan-500" /> CentralPro Features
+                    <Sparkles size={16} className="text-violet-400" /> GalaxyPro Features
                   </label>
                   {user.isCentralPro ? (
-                    <span className="text-[10px] px-2 py-0.5 bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-black rounded-full shadow-sm">
+                    <span className="text-[10px] px-2 py-0.5 bg-gradient-to-r from-violet-500 to-fuchsia-600 text-white font-black rounded-full shadow-sm">
                       PRO UNLOCKED
                     </span>
                   ) : (
                     <span className="text-[10px] text-zinc-500 font-semibold">
-                      Requires CentralPro
+                      Requires GalaxyPro
                     </span>
                   )}
                 </div>

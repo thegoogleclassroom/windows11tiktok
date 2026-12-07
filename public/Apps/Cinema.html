@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>Echo Flix - Ultimate Streaming</title>
+  <title>Galaxy Movies - GalaxyTok Streaming</title>
   <script>
     // 1. Anti-Console-Wipe Shield: Neutralize disable-devtool.js so console history is preserved
     try {
@@ -401,8 +401,19 @@
       background: #000;
       position: relative;
       display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .video-frame-wrap {
+      flex: 1;
+      position: relative;
+      width: 100%;
+      background: #000;
+      display: flex;
       align-items: center;
       justify-content: center;
+      overflow: hidden;
     }
 
     #videoFrame { width: 100%; height: 100%; border: none; }
@@ -710,6 +721,183 @@
     .retry-btn { background: var(--primary); color: white; border: none; padding: 12px 32px; border-radius: 6px; font-weight: 700; cursor: pointer; transition: all 0.2s; }
     .retry-btn:hover { background: var(--primary-dark); }
 
+    /* Player Quick-Switch & Cisco Umbrella Bypass Bar */
+    .player-quickbar {
+      width: 100%;
+      padding: 10px 14px;
+      background: #0d0d14;
+      border-bottom: 1px solid var(--border);
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+    .player-quickbar-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .quick-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 10px;
+      background: rgba(12, 12, 20, 0.88);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-family: inherit;
+    }
+    .quick-pill:hover {
+      border-color: var(--primary-light);
+      background: rgba(99, 102, 241, 0.25);
+      transform: translateY(-1px);
+    }
+    .quick-pill.primary {
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.92), rgba(168, 85, 247, 0.92));
+      border-color: rgba(192, 132, 252, 0.5);
+    }
+    .quick-pill.status {
+      cursor: default;
+      font-weight: 500;
+    }
+    .quick-pill.status:hover {
+      transform: none;
+      background: rgba(12, 12, 20, 0.88);
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+    .health-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--warning);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .health-dot.ok { background: var(--success); box-shadow: 0 0 8px rgba(34, 197, 94, 0.7); }
+    .health-dot.blocked { background: var(--danger); box-shadow: 0 0 8px rgba(239, 68, 68, 0.7); }
+
+    .block-alert-banner {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      width: min(92%, 680px);
+      background: rgba(18, 12, 24, 0.95);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      border-radius: 14px;
+      padding: 12px 16px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+    }
+    .block-alert-banner.show { display: flex; }
+    .block-alert-copy { font-size: 12px; color: #e2e8f0; line-height: 1.45; flex: 1; min-width: 220px; }
+    .block-alert-copy strong { color: #fca5a5; display: block; font-size: 13px; margin-bottom: 2px; }
+
+    .filter-help-panel {
+      position: absolute;
+      inset: 0;
+      z-index: 25;
+      background: rgba(10, 10, 16, 0.96);
+      backdrop-filter: blur(16px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .filter-help-panel.show { display: flex; }
+    .filter-help-card {
+      width: min(100%, 540px);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: 0 25px 50px rgba(0,0,0,0.6);
+    }
+    .filter-help-card h3 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 18px;
+      margin-bottom: 10px;
+      color: #fff;
+    }
+    .filter-help-card p, .filter-help-card li {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+    .filter-help-card ul { margin: 12px 0 16px 18px; display: flex; flex-direction: column; gap: 6px; }
+    .custom-mirror-row { display: flex; gap: 8px; margin-top: 10px; }
+    .custom-mirror-input {
+      flex: 1;
+      padding: 9px 12px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-size: 12px;
+      font-family: inherit;
+    }
+    .custom-mirror-input:focus { outline: none; border-color: var(--primary); }
+
+    .server-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .server-mini-action {
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.04);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.2s;
+    }
+    .server-mini-action:hover, .server-mini-action.active {
+      border-color: var(--primary);
+      background: rgba(99,102,241,0.18);
+      color: #fff;
+    }
+    .server-btn.is-blocked {
+      opacity: 0.58;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+    .server-btn.is-reachable {
+      border-color: rgba(34, 197, 94, 0.35);
+    }
+    .server-status-tag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      margin-left: 6px;
+      text-transform: uppercase;
+    }
+    .server-status-tag.ok { background: rgba(34, 197, 94, 0.16); color: #4ade80; }
+    .server-status-tag.blocked { background: rgba(239, 68, 68, 0.16); color: #f87171; }
+    .server-status-tag.checking { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+
     /* Mini Player Styling */
     .mini-player {
       position: fixed;
@@ -806,7 +994,7 @@
   <div class="disclaimer-overlay" id="disclaimerOverlay">
     <div class="disclaimer-card">
       <div class="disclaimer-content">
-        <div class="disclaimer-logo">AuraFlix</div>
+        <div class="disclaimer-logo">Galaxy Movies</div>
         <p class="disclaimer-text">
           Welcome to the next generation of streaming. 
           <br><br>
@@ -824,7 +1012,7 @@
 
   <!-- Navbar -->
   <nav class="navbar" id="navbar">
-    <div class="logo">AuraFlix</div>
+    <div class="logo">Galaxy Movies</div>
     <div class="nav-center">
       <a class="nav-link active">Home</a>
       <a class="nav-link">Movies</a>
@@ -945,20 +1133,70 @@
       
       <div class="modal-body">
         <div class="video-area">
-          <iframe id="videoFrame" allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write"></iframe>
-          
-          <div class="video-placeholder" id="videoPlaceholder">
-            <div class="spinner"></div>
-            <span>Loading secure stream...</span>
+          <div class="player-quickbar">
+            <div class="player-quickbar-group">
+              <div class="quick-pill status" id="activeServerPill">
+                <span class="health-dot" id="activeServerDot"></span>
+                <span id="activeServerLabel">Server: Auto</span>
+              </div>
+              <button class="quick-pill primary" id="autoFindBtn" type="button" onclick="autoFindWorkingServer()">⚡ Auto-Find Working</button>
+              <button class="quick-pill" id="quickNextBtn" type="button" onclick="nextServerQuick()">⏭ Next Server</button>
+            </div>
+            <div class="player-quickbar-group">
+              <button class="quick-pill" id="trailerFallbackBtn" type="button" onclick="playOfficialTrailer()">🎬 Trailer</button>
+              <button class="quick-pill" id="filterHelpBtn" type="button" onclick="toggleFilterHelp(true)">🛡️ Blocked by Wi-Fi?</button>
+            </div>
           </div>
-          
-          <div class="error-screen" id="errorScreen">
-            <div class="error-icon">⚠️</div>
-            <div class="error-text" id="errorText">Video blocked by network</div>
-            <div class="error-subtext" id="errorSubtext">Attempting automatic fallback...</div>
-            <div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;">
-              <button class="retry-btn" id="retryBtn">🔄 Try Same Server</button>
-              <button class="retry-btn" id="nextServerBtn" style="background: var(--success);">⏭️ Try Next Server</button>
+
+          <div class="video-frame-wrap">
+            <iframe id="videoFrame" allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write"></iframe>
+            
+            <div class="video-placeholder" id="videoPlaceholder">
+              <div class="spinner"></div>
+              <span id="placeholderText">Checking unblocked servers...</span>
+            </div>
+
+            <div class="block-alert-banner" id="blockAlertBanner">
+              <div class="block-alert-copy">
+                <strong id="blockAlertTitle">⚠️ Server blocked by network filter (e.g. Cisco Umbrella)</strong>
+                <span id="blockAlertBody">Your Wi-Fi blocked this streaming domain. Switch to another reachable server or watch the trailer.</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button class="quick-pill primary" type="button" onclick="autoFindWorkingServer(true)">⚡ Switch to Unblocked</button>
+                <button class="quick-pill" type="button" onclick="dismissBlockBanner()">Dismiss</button>
+              </div>
+            </div>
+
+            <div class="filter-help-panel" id="filterHelpPanel">
+              <div class="filter-help-card">
+                <h3>🛡️ Seeing "Cisco Umbrella" or "Doesn't support a secure connection"?</h3>
+                <p>
+                  School/work DNS filters like <strong>Cisco Umbrella</strong> block individual streaming domains (such as <code>vidfast.pro</code>) while leaving other domains unblocked.
+                </p>
+                <ul>
+                  <li>Click <strong>⚡ Auto-Find Working</strong> to scan all 48+ servers on your current Wi-Fi and jump to one that connects cleanly.</li>
+                  <li>Look for servers marked <strong style="color:#4ade80;">Reachable</strong> in the right sidebar — domains marked <strong style="color:#f87171;">Blocked</strong> failed TLS/DNS on your network.</li>
+                  <li>If your school blocks every embed domain, click <strong>🎬 Trailer</strong> or paste a working mirror domain below:</li>
+                </ul>
+                <div class="custom-mirror-row">
+                  <input type="url" class="custom-mirror-input" id="customMirrorInput" placeholder="https://working-mirror.example (base URL)" />
+                  <button class="quick-pill primary" type="button" onclick="loadCustomMirror()">Load Mirror</button>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
+                  <button class="quick-pill" type="button" onclick="scanAllServers(true)">🔍 Re-Scan All Servers</button>
+                  <button class="quick-pill primary" type="button" onclick="toggleFilterHelp(false)">Done</button>
+                </div>
+              </div>
+            </div>
+            
+            <div class="error-screen" id="errorScreen">
+              <div class="error-icon">⚠️</div>
+              <div class="error-text" id="errorText">Video blocked by network</div>
+              <div class="error-subtext" id="errorSubtext">Attempting automatic fallback...</div>
+              <div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;">
+                <button class="retry-btn" id="retryBtn">🔄 Try Same Server</button>
+                <button class="retry-btn" id="nextServerBtn" style="background: var(--success);">⏭️ Try Next Server</button>
+              </div>
             </div>
           </div>
         </div>
@@ -1056,7 +1294,11 @@
           </div>
 
           <div class="sidebar-section">
-            <div class="sidebar-title">Video Sources (45+)</div>
+            <div class="sidebar-title">Video Sources (48+)</div>
+            <div class="server-toolbar">
+              <button class="server-mini-action" id="scanServersBtn" type="button" onclick="scanAllServers(true)">🔍 Scan Wi-Fi</button>
+              <button class="server-mini-action" id="reachableFilterBtn" type="button" onclick="toggleReachableOnly()">Reachable Only</button>
+            </div>
             <div class="server-grid" id="serverGrid"></div>
           </div>
         </div>
@@ -1067,7 +1309,7 @@
   <!-- Mini Player Container -->
   <div class="mini-player" id="miniPlayer">
     <div class="mini-player-header" id="miniPlayerHeader">
-      <span class="mini-player-title" id="miniTitle">AuraFlix Mini</span>
+      <span class="mini-player-title" id="miniTitle">Galaxy Movies Mini</span>
       <div class="mini-player-controls">
         <button class="mini-btn" onclick="toggleFullscreenMini()" title="Toggle Fullscreen">⛶</button>
         <button class="mini-btn" onclick="nextServerFromMini()" title="Next Server">⏭</button>
@@ -1302,12 +1544,36 @@
         note: 'Fast Multi-Server & Anime'
       },
       {
+        name: 'VixSrc (4K)',
+        url: 'https://vixsrc.to/${t}/${id}${se}',
+        quality: '4K',
+        speed: 'fast',
+        priority: 1,
+        note: 'Direct Adaptive Player'
+      },
+      {
         name: 'VidFast Pro',
         url: 'https://vidfast.pro/${t}/${id}${se}',
         quality: '4K',
         speed: 'fast',
         priority: 1,
         note: 'High Speed HD/4K'
+      },
+      {
+        name: 'VidFast Mirror (.vc)',
+        url: 'https://vidfast.vc/embed/${t}/${id}${se}',
+        quality: '4K',
+        speed: 'fast',
+        priority: 1,
+        note: 'VidFast Backup Domain'
+      },
+      {
+        name: 'VidSrc-Embed (.ru)',
+        url: 'https://vidsrc-embed.ru/embed/${t}/${id}${se}',
+        quality: 'HD',
+        speed: 'fast',
+        priority: 1,
+        note: 'Alt Mirror Domain'
       },
       {
         name: 'VidRock',
@@ -1638,6 +1904,9 @@
     
     let currentItem = null;
     let currentServer = 0;
+    let currentFilteredSources = [];
+    let showReachableOnly = false;
+    const serverHealthCache = {}; // origin -> { status: 'ok'|'blocked'|'checking', ms: number, checkedAt: number }
 
     const DOM = {
       grid: document.getElementById('movieGrid'),
@@ -1652,6 +1921,255 @@
       tvSkipSection: document.getElementById('tvSkipSection'),
       movieSkipSection: document.getElementById('movieSkipSection')
     };
+
+    // ==========================================
+    // NETWORK / CISCO UMBRELLA REACHABILITY PROBE
+    // ==========================================
+
+    function getSourceOrigin(source) {
+      try {
+        return new URL(source.url.replace(/\$\{[^}]+\}/g, '1')).origin;
+      } catch (e) {
+        return source.url;
+      }
+    }
+
+    async function probeServerUrl(testUrl, originKey, force = false) {
+      const cached = serverHealthCache[originKey];
+      if (!force && cached && cached.status !== 'checking' && (Date.now() - cached.checkedAt) < 120000) {
+        return cached;
+      }
+      serverHealthCache[originKey] = { status: 'checking', ms: 0, checkedAt: Date.now() };
+      const started = performance.now();
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 3500);
+      try {
+        // Cisco Umbrella / DNS-blocked HTTPS domains fail TLS cert validation and immediately reject fetch()
+        await fetch(testUrl, { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal });
+        clearTimeout(timer);
+        const res = { status: 'ok', ms: Math.max(1, Math.round(performance.now() - started)), checkedAt: Date.now() };
+        serverHealthCache[originKey] = res;
+        return res;
+      } catch (err) {
+        clearTimeout(timer);
+        const res = { status: 'blocked', ms: 0, checkedAt: Date.now() };
+        serverHealthCache[originKey] = res;
+        return res;
+      }
+    }
+
+    function updateActiveServerPill(source, health) {
+      const label = document.getElementById('activeServerLabel');
+      const dot = document.getElementById('activeServerDot');
+      if (label && source) {
+        label.textContent = `Server: ${source.name}`;
+      }
+      if (dot) {
+        dot.className = 'health-dot ' + (health?.status === 'ok' ? 'ok' : health?.status === 'blocked' ? 'blocked' : '');
+      }
+    }
+
+    function showBlockBanner(sourceName, detailText) {
+      const banner = document.getElementById('blockAlertBanner');
+      const title = document.getElementById('blockAlertTitle');
+      const body = document.getElementById('blockAlertBody');
+      if (title) title.textContent = `⚠️ ${sourceName} is blocked or unreachable on this network`;
+      if (body && detailText) body.textContent = detailText;
+      if (banner) banner.classList.add('show');
+    }
+
+    function dismissBlockBanner() {
+      const banner = document.getElementById('blockAlertBanner');
+      if (banner) banner.classList.remove('show');
+    }
+
+    function toggleFilterHelp(forceState) {
+      const panel = document.getElementById('filterHelpPanel');
+      if (!panel) return;
+      if (typeof forceState === 'boolean') {
+        panel.classList.toggle('show', forceState);
+      } else {
+        panel.classList.toggle('show');
+      }
+    }
+
+    function refreshServerCardBadges() {
+      document.querySelectorAll('.server-btn').forEach(btn => {
+        const origin = btn.dataset.origin;
+        const health = origin ? serverHealthCache[origin] : null;
+        const tag = btn.querySelector('.server-status-tag');
+        const ping = btn.querySelector('.server-ping');
+        btn.classList.remove('is-blocked', 'is-reachable');
+        if (!health) return;
+        if (health.status === 'ok') {
+          btn.classList.add('is-reachable');
+          if (tag) {
+            tag.className = 'server-status-tag ok';
+            tag.textContent = `Reachable ${health.ms}ms`;
+          }
+          if (ping) ping.className = 'server-ping';
+          if (showReachableOnly) btn.style.display = 'flex';
+        } else if (health.status === 'blocked') {
+          btn.classList.add('is-blocked');
+          if (tag) {
+            tag.className = 'server-status-tag blocked';
+            tag.textContent = 'Blocked';
+          }
+          if (ping) ping.className = 'server-ping slow';
+          if (showReachableOnly) btn.style.display = 'none';
+        } else {
+          if (tag) {
+            tag.className = 'server-status-tag checking';
+            tag.textContent = 'Checking';
+          }
+        }
+      });
+    }
+
+    function toggleReachableOnly() {
+      showReachableOnly = !showReachableOnly;
+      const btn = document.getElementById('reachableFilterBtn');
+      if (btn) btn.classList.toggle('active', showReachableOnly);
+      document.querySelectorAll('.server-btn').forEach(card => {
+        const origin = card.dataset.origin;
+        const health = origin ? serverHealthCache[origin] : null;
+        if (!showReachableOnly) {
+          card.style.display = 'flex';
+        } else {
+          card.style.display = (health && health.status === 'blocked') ? 'none' : 'flex';
+        }
+      });
+    }
+
+    async function scanAllServers(force = false) {
+      if (!currentItem || !currentFilteredSources.length) return [];
+      const scanBtn = document.getElementById('scanServersBtn');
+      if (scanBtn) scanBtn.textContent = '⏳ Scanning...';
+
+      const isTv = currentItem.media_type === 'tv' || currentItem.first_air_date;
+      const s = isTv ? DOM.seasonSelect?.value : null;
+      const e = isTv ? DOM.episodeSelect?.value : null;
+
+      const batchSize = 8;
+      for (let i = 0; i < currentFilteredSources.length; i += batchSize) {
+        const batch = currentFilteredSources.slice(i, i + batchSize);
+        await Promise.all(batch.map(src => {
+          const url = buildUrl(src, currentItem, s, e);
+          return probeServerUrl(url, getSourceOrigin(src), force);
+        }));
+        refreshServerCardBadges();
+      }
+
+      if (scanBtn) scanBtn.textContent = '🔍 Scan Wi-Fi';
+      return currentFilteredSources.map((src, idx) => ({
+        idx,
+        src,
+        health: serverHealthCache[getSourceOrigin(src)]
+      }));
+    }
+
+    async function autoFindWorkingServer(fromCurrentNext = false) {
+      if (!currentItem || !currentFilteredSources.length) return;
+      const btn = document.getElementById('autoFindBtn');
+      const placeholderText = document.getElementById('placeholderText');
+      if (btn) btn.textContent = '⏳ Scanning...';
+      if (placeholderText) placeholderText.textContent = 'Scanning for unblocked servers on your network...';
+
+      const isTv = currentItem.media_type === 'tv' || currentItem.first_air_date;
+      const s = isTv ? DOM.seasonSelect?.value : null;
+      const e = isTv ? DOM.episodeSelect?.value : null;
+      const startIdx = fromCurrentNext ? (currentServer + 1) % currentFilteredSources.length : 0;
+
+      const orderedIndices = [];
+      for (let offset = 0; offset < currentFilteredSources.length; offset++) {
+        orderedIndices.push((startIdx + offset) % currentFilteredSources.length);
+      }
+
+      let foundIdx = -1;
+      const batchSize = 6;
+      for (let i = 0; i < orderedIndices.length; i += batchSize) {
+        const chunk = orderedIndices.slice(i, i + batchSize);
+        const results = await Promise.all(
+          chunk.map(async idx => {
+            const src = currentFilteredSources[idx];
+            const url = buildUrl(src, currentItem, s, e);
+            const health = await probeServerUrl(url, getSourceOrigin(src), false);
+            return { idx, health };
+          })
+        );
+        refreshServerCardBadges();
+        const match = results.find(r => r.health.status === 'ok');
+        if (match) {
+          foundIdx = match.idx;
+          break;
+        }
+      }
+
+      if (btn) btn.textContent = '⚡ Auto-Find Working';
+
+      if (foundIdx !== -1) {
+        dismissBlockBanner();
+        selectAndLoadServer(foundIdx, true);
+      } else {
+        showBlockBanner(
+          'All streaming servers',
+          'Your network (e.g. Cisco Umbrella) appears to block every embed domain. Try Trailer or paste a custom mirror under "Blocked by Wi-Fi?".'
+        );
+        if (placeholderText) placeholderText.textContent = 'All embed servers blocked on this Wi-Fi — try Trailer or Custom Mirror.';
+      }
+    }
+
+    function nextServerQuick() {
+      if (!currentItem || !currentFilteredSources.length) return;
+      const nextIdx = (currentServer + 1) % currentFilteredSources.length;
+      selectAndLoadServer(nextIdx, false);
+    }
+
+    async function playOfficialTrailer() {
+      if (!currentItem) return;
+      const isTv = currentItem.media_type === 'tv' || currentItem.first_air_date;
+      const t = isTv ? 'tv' : 'movie';
+      try {
+        const res = await fetch(`${CONFIG.BASE_URL}/${t}/${currentItem.id}/videos?api_key=${CONFIG.API_KEY}`);
+        const data = await res.json();
+        const videos = data.results || [];
+        const trailer = videos.find(v => v.site === 'YouTube' && v.type === 'Trailer') || videos.find(v => v.site === 'YouTube');
+        if (trailer && trailer.key) {
+          dismissBlockBanner();
+          toggleFilterHelp(false);
+          DOM.placeholder.style.display = 'none';
+          UnblockEngine.hideError();
+          UnblockEngine.load(`https://www.youtube-nocookie.com/embed/${trailer.key}?autoplay=1`, 'direct');
+          updateActiveServerPill({ name: 'Official Trailer (YouTube)' }, { status: 'ok' });
+        } else {
+          showBlockBanner('Trailer', 'No official YouTube trailer was found for this title.');
+        }
+      } catch (err) {
+        showBlockBanner('Trailer', 'Could not load trailer metadata right now.');
+      }
+    }
+
+    function loadCustomMirror() {
+      if (!currentItem) return;
+      const input = document.getElementById('customMirrorInput');
+      const raw = (input?.value || '').trim().replace(/\/+$/, '');
+      if (!raw || !/^https?:\/\//i.test(raw)) {
+        showBlockBanner('Custom Mirror', 'Enter a valid https:// base URL first (e.g. https://example.com).');
+        return;
+      }
+      const isTv = currentItem.media_type === 'tv' || currentItem.first_air_date;
+      const t = isTv ? 'tv' : 'movie';
+      const s = isTv ? DOM.seasonSelect?.value : null;
+      const e = isTv ? DOM.episodeSelect?.value : null;
+      const se = isTv && s && e ? `/${s}/${e}` : '';
+      const finalUrl = `${raw}/${t}/${currentItem.id}${se}`;
+      toggleFilterHelp(false);
+      dismissBlockBanner();
+      DOM.placeholder.style.display = 'none';
+      UnblockEngine.hideError();
+      UnblockEngine.load(finalUrl, UnblockEngine.currentMethod);
+      updateActiveServerPill({ name: 'Custom Mirror' }, { status: 'ok' });
+    }
 
     // ==========================================
     // CORE FUNCTIONS
@@ -1681,44 +2199,91 @@
       return url;
     }
 
+    function selectAndLoadServer(idx, skipAutoRedirect = false) {
+      if (!currentItem || !currentFilteredSources[idx]) return;
+      currentServer = idx;
+      const source = currentFilteredSources[idx];
+      document.querySelectorAll('.server-btn').forEach((b, i) => {
+        b.classList.toggle('active', i === idx);
+      });
+      const isTv = currentItem.media_type === 'tv' || currentItem.first_air_date;
+      const s = isTv ? DOM.seasonSelect?.value : null;
+      const e = isTv ? DOM.episodeSelect?.value : null;
+      loadVideo(source, currentItem, s, e, skipAutoRedirect);
+    }
+
     function renderServers(item, season, episode) {
       DOM.serverGrid.innerHTML = '';
       const isTv = item.media_type === 'tv' || item.first_air_date;
       const sources = VideoSources.filter(s => !s.type || s.type === (isTv ? 'tv' : 'movie'));
+      currentFilteredSources = sources;
+      currentServer = 0;
       
       sources.forEach((source, idx) => {
         const btn = document.createElement('div');
+        const origin = getSourceOrigin(source);
         btn.className = 'server-btn' + (idx === 0 ? ' active' : '');
+        btn.dataset.origin = origin;
         const speedClass = source.speed === 'fast' ? '' : source.speed === 'medium' ? 'medium' : 'slow';
         
         btn.innerHTML = `
           <div class="server-info">
-            <div class="server-name">${source.name}</div>
+            <div class="server-name">${source.name}<span class="server-status-tag checking">...</span></div>
             <div class="server-quality">${source.quality} • ${source.speed}${source.note ? ' • ' + source.note : ''}</div>
           </div>
           <div class="server-ping ${speedClass}"></div>
         `;
         
         btn.onclick = () => {
-          document.querySelectorAll('.server-btn').forEach(b => b.classList.remove('active'));
-          btn.classList.add('active');
-          currentServer = idx;
-          loadVideo(source, item, season, episode);
+          selectAndLoadServer(idx, true);
         };
         
         DOM.serverGrid.appendChild(btn);
       });
+
+      refreshServerCardBadges();
       
       if (sources.length) {
-        setTimeout(() => loadVideo(sources[0], item, season, episode), 100);
+        // Automatically find first unblocked server on this network and start scanning all others in background
+        setTimeout(async () => {
+          await autoFindWorkingServer(false);
+          scanAllServers(false);
+        }, 80);
       }
     }
 
-    function loadVideo(source, item, season, episode) {
+    async function loadVideo(source, item, season, episode, skipAutoRedirect = false) {
       const url = buildUrl(source, item, season, episode);
+      const origin = getSourceOrigin(source);
+      dismissBlockBanner();
       DOM.placeholder.style.display = 'none';
       UnblockEngine.hideError();
+      updateActiveServerPill(source, serverHealthCache[origin]);
       UnblockEngine.load(url, UnblockEngine.currentMethod);
+
+      // Run a fast non-blocking Cisco Umbrella / TLS check so user immediately knows if this domain is filtered
+      probeServerUrl(url, origin, false).then(health => {
+        if (!currentItem || (currentItem.id !== item.id)) return;
+        refreshServerCardBadges();
+        const activeSrc = currentFilteredSources[currentServer];
+        if (activeSrc && activeSrc.name === source.name) {
+          updateActiveServerPill(source, health);
+          if (health.status === 'blocked') {
+            if (!skipAutoRedirect) {
+              showBlockBanner(
+                source.name,
+                'This domain failed TLS/DNS on your network (likely Cisco Umbrella). Searching for an unblocked mirror...'
+              );
+              autoFindWorkingServer(true);
+            } else {
+              showBlockBanner(
+                source.name,
+                'Blocked by your network filter (e.g. Cisco Umbrella / ERR_CERT). Click "Switch to Unblocked" to jump to a working server.'
+              );
+            }
+          }
+        }
+      });
 
       // Notify parent about playing state for mini player
       if (window.parent !== window) {
@@ -1849,7 +2414,7 @@
 
     function restoreFromMini() {
       const frame = document.getElementById('videoFrame');
-      const videoArea = document.querySelector('.video-area');
+      const videoArea = document.querySelector('.video-frame-wrap') || document.querySelector('.video-area');
       const mini = document.getElementById('miniPlayer');
       const modal = document.getElementById('modalOverlay');
       
@@ -1863,7 +2428,7 @@
 
     function closeMiniPlayer() {
       const frame = document.getElementById('videoFrame');
-      const videoArea = document.querySelector('.video-area');
+      const videoArea = document.querySelector('.video-frame-wrap') || document.querySelector('.video-area');
       const mini = document.getElementById('miniPlayer');
       
       // Save current state before closing
@@ -1951,9 +2516,13 @@
 
     function nextServerFromMini() {
       if (!currentItem) return;
-      
-      currentServer = (currentServer + 1) % VideoSources.length;
-      const source = VideoSources[currentServer];
+      const sources = currentFilteredSources.length
+        ? currentFilteredSources
+        : VideoSources.filter(s => !s.type || s.type === ((currentItem.media_type === 'tv' || currentItem.first_air_date) ? 'tv' : 'movie'));
+      if (!sources.length) return;
+
+      currentServer = (currentServer + 1) % sources.length;
+      const source = sources[currentServer];
       
       // Update UI in sidebar if visible
       document.querySelectorAll('.server-btn').forEach((btn, idx) => {
@@ -1965,6 +2534,7 @@
       const e = isTv ? document.getElementById('episodeSelect').value : null;
       
       const url = buildUrl(source, currentItem, s, e);
+      updateActiveServerPill(source, serverHealthCache[getSourceOrigin(source)]);
       UnblockEngine.load(url, UnblockEngine.currentMethod);
     }
 
@@ -2015,6 +2585,8 @@
       
       UnblockEngine.retryCount = 0;
       UnblockEngine.isLoading = false;
+      dismissBlockBanner();
+      toggleFilterHelp(false);
       
       DOM.modal.classList.add('show');
       DOM.placeholder.style.display = 'flex';
@@ -2039,6 +2611,8 @@
     function closeModal() {
       const frame = document.getElementById('videoFrame');
       const mini = document.getElementById('miniPlayer');
+      dismissBlockBanner();
+      toggleFilterHelp(false);
       
       // If a video is actually playing/loaded, transition to mini player on exit
       if (currentItem && frame.src !== 'about:blank' && !mini.classList.contains('show')) {

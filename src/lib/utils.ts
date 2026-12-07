@@ -150,15 +150,15 @@ export function buildGoogleSpaceWebhookPayload(opts: {
   spaceName?: string;
   owner?: string;
 }) {
-  const title = String(opts.title || 'CentralTok Site Updated').slice(0, 120);
+  const title = String(opts.title || 'GalaxyTok Site Updated').slice(0, 120);
   const summary = String(opts.summary || 'Site update pushed cleanly to GitHub Pages.').slice(0, 1500);
   const updatedBy = String(opts.updatedBy || 'Darden Network').slice(0, 60);
-  const spaceName = String(opts.spaceName || 'CentralTok Dev - Updates').slice(0, 80);
+  const spaceName = String(opts.spaceName || 'GalaxyTok Dev - Updates').slice(0, 80);
   const owner = String(opts.owner || 'Darden Network').slice(0, 60);
-  const rawUrl = String(opts.pageUrl || 'https://thegoogleclassroom.github.io/windows11tiktok/');
+  const rawUrl = String(opts.pageUrl || 'https://windows11-unblocked.pages.dev/#/');
   const safePageUrl = /^https?:\/\//i.test(rawUrl)
     ? rawUrl
-    : 'https://thegoogleclassroom.github.io/windows11tiktok/';
+    : 'https://windows11-unblocked.pages.dev/#/';
 
   const escapeHtml = (value: string) =>
     value

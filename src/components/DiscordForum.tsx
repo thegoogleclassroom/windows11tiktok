@@ -193,7 +193,7 @@ export function DiscordForum() {
           categoryId: 'moderation_safety',
           pinned: false,
           timestamp: Date.now() - 3600000 * 2,
-          content: `All moderation actions on CentralTok are held to strict accountability standards.\n\n**Staff Reason Requirements:**\n- When staff or owner bans any user (temporary, permanent, or hardware enforcement), a specific, documented reason MUST be provided.\n- When a user is unbanned (either directly or via appeal), staff MUST provide a detailed explanation why they are getting unbanned.\n- If an appeal is rejected, staff MUST provide a mandatory reason explaining why the user remains banned.\n\nAll reasons are displayed transparently to the user on their ban screen and logged in the immutable moderation audit log.`,
+          content: `All moderation actions on GalaxyTok are held to strict accountability standards.\n\n**Staff Reason Requirements:**\n- When staff or owner bans any user (temporary, permanent, or hardware enforcement), a specific, documented reason MUST be provided.\n- When a user is unbanned (either directly or via appeal), staff MUST provide a detailed explanation why they are getting unbanned.\n- If an appeal is rejected, staff MUST provide a mandatory reason explaining why the user remains banned.\n\nAll reasons are displayed transparently to the user on their ban screen and logged in the immutable moderation audit log.`,
           replies: [],
           reactions: { '🛡️': ['user_1', 'user_2'] }
         }

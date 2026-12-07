@@ -50,9 +50,9 @@ export function ForumChooserModal({ isOpen, onClose }: ForumChooserModalProps) {
 
           {/* Header */}
           <div className="text-center max-w-md mx-auto mb-8">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[11px] font-black uppercase tracking-widest text-zinc-400 mb-3">
-              <Compass size={14} className="text-pink-500" />
-              <span>CentralTok Forums</span>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-violet-500/30 text-[11px] font-black uppercase tracking-widest text-zinc-300 mb-3">
+              <Compass size={14} className="text-fuchsia-400" />
+              <span>GalaxyTok Forums</span>
             </div>
             <h2 className="text-2xl md:text-3xl font-black tracking-tight text-white">
               What would you like to see?

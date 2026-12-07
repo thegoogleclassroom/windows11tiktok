@@ -2,9 +2,9 @@ import { Video, User } from '../types';
 
 const FALLBACK_USER: User = {
   id: 'system_curator',
-  email: 'curator@centraltok.com',
-  username: 'CentralTok Curated',
-  handle: 'centraltok_picks',
+  email: 'curator@galaxytok.com',
+  username: 'GalaxyTok Curated',
+  handle: 'galaxytok_picks',
   avatarUrl: 'https://api.dicebear.com/7.x/bottts/svg?seed=central',
   bio: 'Curating top-tier, high-energy viral clips when you need pure entertainment.',
   following: [],

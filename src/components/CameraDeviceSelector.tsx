@@ -61,7 +61,7 @@ export function CameraDeviceSelector({ className = '' }: { className?: string })
         ))}
       </select>
       <p className="text-[11px] text-zinc-500">
-        This camera will be used across all features on CentralTok requiring your camera (recording, verification, video calls, etc.).
+        This camera will be used across all features on GalaxyTok requiring your camera (recording, verification, video calls, etc.).
       </p>
     </div>
   );

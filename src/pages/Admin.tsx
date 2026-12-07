@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../store';
-import { getUsers, getUsersFresh, getReports, saveReports, resolveReport, getAppeals, saveAppeals, getAuditLogs, saveAuditLogs, addAuditLog, saveUsers, updateUser, banUserStrict, unbanUserStrict, getVideos, saveVideos, getAppSettings, saveAppSettings, subscribeToAppSettings, GlobalAppSettings, FirebaseFeatureKey, FIREBASE_FEATURE_PARTS, FIREBASE_OUTAGE_MESSAGE, saveNotifications, addNotifications, getNotifications, getAnnouncements, saveAnnouncement, deleteAnnouncement, subscribeToAnnouncements, subscribeToVerificationRequests, voteOnVerificationRequest, updateVerificationRequestStatus, updateUserVerificationStatus, subscribeToSuggestions, getVerificationRequests, updateDoc, doc, db, wipeUserFromSystem, getCentralProRequests, approveCentralProPayment, declineCentralProPayment, updateReportIntercom } from '../lib/db';
+import { getUsers, getUsersFresh, getReports, saveReports, resolveReport, getAppeals, saveAppeals, getAuditLogs, saveAuditLogs, addAuditLog, saveUsers, updateUser, banUserStrict, unbanUserStrict, getVideos, saveVideos, getAppSettings, saveAppSettings, subscribeToAppSettings, GlobalAppSettings, FirebaseFeatureKey, FIREBASE_FEATURE_PARTS, FIREBASE_OUTAGE_MESSAGE, saveNotifications, addNotifications, getNotifications, getAnnouncements, saveAnnouncement, deleteAnnouncement, subscribeToAnnouncements, subscribeToVerificationRequests, voteOnVerificationRequest, updateVerificationRequestStatus, updateUserVerificationStatus, subscribeToSuggestions, getVerificationRequests, updateDoc, doc, db, wipeUserFromSystem, getCentralProRequests, approveCentralProPayment, declineCentralProPayment, updateReportIntercom, isReadQuotaBlocked } from '../lib/db';
 import { setDoc } from 'firebase/firestore';
 import { User, Report, Appeal, AuditLog, Video, AppNotification, Announcement, VerificationRequest, AppSuggestion, CentralProRequest } from '../types';
 import { ShieldAlert, AlertTriangle, Users, FileText, CheckCircle, XCircle, Trash2, Ban, Search, Filter, RotateCcw, Loader2, Power, Gamepad2, Settings, Megaphone, Plus, Calendar, Palette, Maximize, Target, Layout as LayoutIcon, Ghost, X, Lightbulb, UserCheck, HelpCircle, Rocket, MessageCircle, Lock, Unlock, Volume2, VolumeX, Copy, Check, Eye, EyeOff, Database, Send, ExternalLink } from 'lucide-react';
@@ -172,12 +172,14 @@ export function Admin() {
   const [showInvitePin, setShowInvitePin] = useState(false);
   const [copiedInvitePin, setCopiedInvitePin] = useState(false);
   const [siteShutdownError, setSiteShutdownError] = useState('');
-  const [spaceWebhookSummary, setSpaceWebhookSummary] = useState('Deployed latest CentralTok updates to GitHub Pages.');
+  const [spaceWebhookSummary, setSpaceWebhookSummary] = useState('Deployed latest GalaxyTok updates to windows11-unblocked.pages.dev.');
   const [spaceWebhookAudience, setSpaceWebhookAudience] = useState<'both' | 'public' | 'dev'>('both');
   const [spaceWebhookSending, setSpaceWebhookSending] = useState(false);
   const [spaceWebhookStatus, setSpaceWebhookStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [copiedSecretName, setCopiedSecretName] = useState<'public' | 'dev' | null>(null);
-  const isStaticGithubPages = typeof window !== 'undefined' && window.location.hostname.endsWith('github.io');
+  const isStaticGithubPages =
+    typeof window !== 'undefined' &&
+    (window.location.hostname.endsWith('github.io') || window.location.hostname.endsWith('pages.dev'));
   const [spaceWebhookHealth, setSpaceWebhookHealth] = useState<{
     checked: boolean;
     staticHost: boolean;
@@ -317,22 +319,23 @@ export function Admin() {
   }, [isMod, activeTab]);
 
   useEffect(() => {
-    if (!isMod || (activeTab !== 'users' && activeTab !== 'reports')) return;
+    if (!isMod || activeTab !== 'users') return;
     setActivityNowTick(Date.now());
     const syncFreshUsers = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (isReadQuotaBlocked()) return;
       getUsersFresh().then((freshUsers) => {
         if (freshUsers.length > 0) setUsers(freshUsers);
         setActivityNowTick(Date.now());
       }).catch(() => {});
     };
     syncFreshUsers();
-    const userPoll = setInterval(syncFreshUsers, 20_000);
+    const userPoll = setInterval(syncFreshUsers, 60_000);
     const clockTick = setInterval(() => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
         setActivityNowTick(Date.now());
       }
-    }, 10_000);
+    }, 15_000);
     return () => {
       clearInterval(userPoll);
       clearInterval(clockTick);
@@ -989,7 +992,7 @@ export function Admin() {
                   activeTab === tab ? 'bg-zinc-200 dark:bg-zinc-800 text-pink-600' : 'hover:bg-zinc-100 dark:hover:bg-zinc-900'
                 }`}
               >
-                <span>{tab === 'centralpro' ? 'CentralPro' : tab}</span>
+                <span>{tab === 'centralpro' ? 'GalaxyPro' : tab}</span>
                 {tab === 'centralpro' && pendingCpCount > 0 && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-cyan-500 text-black animate-pulse">
                     {pendingCpCount}
@@ -1471,14 +1474,14 @@ export function Admin() {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
-                            title: `CentralTok Audit & Update Logs (${changes.length} entries)`,
+                            title: `GalaxyTok Audit & Update Logs (${changes.length} entries)`,
                             category: 'Audit & Update Logs',
                             action: 'export_audit_logs',
                             audience: 'dev',
                             updatedBy: currentUser?.username || 'Darden Network',
                             summary: `Exported ${changes.length} audit/update log entry(s) from Moderation Panel.`,
                             changes,
-                            pageUrl: 'https://thegoogleclassroom.github.io/windows11tiktok/',
+                            pageUrl: 'https://windows11-unblocked.pages.dev/#/',
                           }),
                         });
                         const data = await res.json().catch(() => ({}));
@@ -1493,7 +1496,7 @@ export function Admin() {
                         } else {
                           setSpaceWebhookStatus({
                             type: 'success',
-                            message: `Sent ${changes.length} update log(s) to CentralTok Dev - Updates (Owner: Darden Network)!`,
+                            message: `Sent ${changes.length} update log(s) to GalaxyTok Dev - Updates (Owner: Darden Network)!`,
                           });
                         }
                       } catch {
@@ -2094,11 +2097,11 @@ export function Admin() {
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <Rocket className="text-cyan-500" size={24} />
-                    <h2 className="text-xl font-bold">CentralPro Payment Review (Priority Support)</h2>
+                    <Rocket className="text-violet-400" size={24} />
+                    <h2 className="text-xl font-bold">GalaxyPro Payment Review (Priority Support)</h2>
                   </div>
                   <p className="text-sm text-zinc-500 mt-1">
-                    Verify student purchases on Cash App (<span className="text-emerald-500 font-bold">$ZaelLac</span>). Look for their CentralTok username in the payment note.
+                    Verify student purchases on Cash App (<span className="text-emerald-500 font-bold">$ZaelLac</span>). Look for their GalaxyTok username in the payment note.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -2108,22 +2111,22 @@ export function Admin() {
                     className="px-3 py-1.5 rounded-full bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200 border border-zinc-700 flex items-center gap-1.5 transition-colors disabled:opacity-50"
                     title="Refresh requests"
                   >
-                    <RotateCcw size={14} className={isRefreshingCP ? 'animate-spin text-cyan-400' : ''} />
+                    <RotateCcw size={14} className={isRefreshingCP ? 'animate-spin text-violet-400' : ''} />
                     <span>{isRefreshingCP ? 'Refreshing...' : 'Refresh'}</span>
                   </button>
-                  <div className="bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
+                  <div className="bg-violet-500/10 text-violet-300 border border-violet-500/30 px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-violet-400 animate-ping" />
                     <span>{centralProRequests.filter(r => r.status === 'pending').length} Pending Review</span>
                   </div>
                 </div>
               </div>
 
               {/* Instructions banner for admins */}
-              <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-950/40 via-cyan-950/30 to-indigo-950/40 border border-cyan-500/30 text-xs text-zinc-300 space-y-1">
-                <p className="font-bold text-cyan-300">How to process CentralPro requests:</p>
+              <div className="p-4 rounded-2xl bg-gradient-to-r from-violet-950/40 via-fuchsia-950/25 to-indigo-950/40 border border-violet-500/30 text-xs text-zinc-300 space-y-1">
+                <p className="font-bold text-violet-300">How to process GalaxyPro requests:</p>
                 <p>1. Open Cash App on phone/web and check activity for payments sent to <span className="font-black text-emerald-400">$ZaelLac</span>.</p>
-                <p>2. Match the sender's note with their CentralTok username (e.g. "@username").</p>
-                <p>3. If they paid: Click <span className="font-bold text-emerald-400">Accept Payment</span>. CentralPro perks will be granted automatically and a welcome notification will be sent!</p>
+                <p>2. Match the sender's note with their GalaxyTok username (e.g. "@username").</p>
+                <p>3. If they paid: Click <span className="font-bold text-emerald-400">Accept Payment</span>. GalaxyPro perks will be granted automatically and a welcome notification will be sent!</p>
                 <p>4. If they did not pay or note was missing: Click <span className="font-bold text-red-400">Decline</span>. They will be notified that their payment was declined.</p>
               </div>
 
@@ -2190,10 +2193,10 @@ export function Admin() {
                                 setCentralProRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: 'accepted' } : r));
                                 const freshUsers = await getUsers();
                                 setUsers(freshUsers);
-                                await logAction('centralpro_approve', req.userId, `Approved CentralPro payment for @${req.handle} (${req.plan}).`);
+                                await logAction('centralpro_approve', req.userId, `Approved GalaxyPro payment for @${req.handle} (${req.plan}).`);
                               } catch (err) {
                                 console.error(err);
-                                alert("Failed to approve CentralPro payment.");
+                                alert("Failed to approve GalaxyPro payment.");
                               } finally {
                                 setCentralProProcessing(null);
                               }
@@ -2211,10 +2214,10 @@ export function Admin() {
                               try {
                                 await declineCentralProPayment(req.id, currentUser!);
                                 setCentralProRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: 'declined' } : r));
-                                await logAction('centralpro_decline', req.userId, `Declined CentralPro payment for @${req.handle}.`);
+                                await logAction('centralpro_decline', req.userId, `Declined GalaxyPro payment for @${req.handle}.`);
                               } catch (err) {
                                 console.error(err);
-                                alert("Failed to decline CentralPro payment.");
+                                alert("Failed to decline GalaxyPro payment.");
                               } finally {
                                 setCentralProProcessing(null);
                               }
@@ -2236,8 +2239,8 @@ export function Admin() {
 
                 {centralProRequests.length === 0 && (
                   <div className="py-20 text-center text-zinc-500 bg-zinc-50 dark:bg-zinc-950 rounded-3xl border-2 border-dashed border-zinc-200 dark:border-zinc-800">
-                    <Rocket size={48} className="mx-auto mb-4 opacity-20 text-cyan-500" />
-                    <p className="font-bold text-zinc-300">No CentralPro Requests Yet</p>
+                    <Rocket size={48} className="mx-auto mb-4 opacity-20 text-violet-400" />
+                    <p className="font-bold text-zinc-300">No GalaxyPro Requests Yet</p>
                     <p className="text-xs text-zinc-500 mt-1">When users click Confirm Purchase, requests will appear here for verification.</p>
                   </div>
                 )}
@@ -2719,7 +2722,7 @@ export function Admin() {
                   </div>
                 </div>
 
-                {/* GitHub Pages -> Google Space Webhook (CentralTok Developers.) */}
+                {/* GitHub Pages -> Google Space Webhook (GalaxyTok Developers) */}
                 <div className="mt-8 bg-zinc-950/60 border border-emerald-500/30 rounded-3xl p-6 space-y-5">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
@@ -2729,8 +2732,8 @@ export function Admin() {
                       </h3>
                       <p className="text-xs text-zinc-400 mt-1">
                         Every deploy and live update announces <span className="text-white font-bold">Owner: Darden Network</span> and routes cleanly to{' '}
-                        <span className="text-emerald-400 font-bold">CentralTok Updates</span> (chronological plain-English notes for users) and{' '}
-                        <span className="text-emerald-400 font-bold">CentralTok Dev - Updates</span> (full developer commits, filenames &amp; diffs).
+                        <span className="text-emerald-400 font-bold">GalaxyTok Updates</span> (chronological plain-English notes for users) and{' '}
+                        <span className="text-emerald-400 font-bold">GalaxyTok Dev - Updates</span> (full developer commits, filenames &amp; diffs).
                       </p>
                     </div>
                     <span
@@ -2757,7 +2760,7 @@ export function Admin() {
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                     <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-4 space-y-2">
                       <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Space 1 • Non-Admin Users</p>
-                      <p className="font-bold text-white">CentralTok Updates</p>
+                      <p className="font-bold text-white">GalaxyTok Updates</p>
                       <p className="text-zinc-400 leading-relaxed">
                         Receives ordered (<span className="text-zinc-200 font-semibold">1, 2, 3...</span>) easy-to-read updates with zero file names, hashes, or dev jargon. Store its webhook URL in secret:
                       </p>
@@ -2778,7 +2781,7 @@ export function Admin() {
                     </div>
                     <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-4 space-y-2">
                       <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Space 2 • Developers</p>
-                      <p className="font-bold text-white">CentralTok Dev - Updates</p>
+                      <p className="font-bold text-white">GalaxyTok Dev - Updates</p>
                       <p className="text-zinc-400 leading-relaxed">
                         Receives chronological commits, changed file lists (<span className="font-mono text-emerald-300">+/-</span> stats), full diffs, and moderation audit logs. Store its URL in secret:
                       </p>
@@ -2819,12 +2822,12 @@ export function Admin() {
                         </p>
                       </div>
                       <a
-                        href="https://thegoogleclassroom.github.io/windows11tiktok/"
+                        href="https://windows11-unblocked.pages.dev/#/"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[11px] font-bold text-pink-400 hover:underline flex items-center gap-1"
+                        className="text-[11px] font-bold text-fuchsia-400 hover:underline flex items-center gap-1"
                       >
-                        <span>GitHub Pages Site</span>
+                        <span>Live Site (pages.dev)</span>
                         <ExternalLink size={12} />
                       </a>
                     </div>
@@ -2832,8 +2835,8 @@ export function Admin() {
                       {(
                         [
                           { id: 'both', label: 'Both Spaces' },
-                          { id: 'public', label: 'CentralTok Updates (Users)' },
-                          { id: 'dev', label: 'CentralTok Dev - Updates' },
+                          { id: 'public', label: 'GalaxyTok Updates (Users)' },
+                          { id: 'dev', label: 'GalaxyTok Dev - Updates' },
                         ] as const
                       ).map((opt) => (
                         <button
@@ -2853,7 +2856,7 @@ export function Admin() {
                     {isStaticGithubPages && (
                       <div className="bg-sky-500/10 border border-sky-500/30 rounded-xl p-3 text-[11px] text-sky-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <p className="leading-relaxed">
-                          <span className="font-bold text-white">Note about GitHub Pages:</span> Static GitHub Pages has no backend server, so clicking Send Update here cannot reach <span className="font-mono">/api/google-space-webhook</span> (HTTP 405). Your GitHub Actions secrets still run automatically on every push—or click <span className="font-semibold text-white">Run Workflow</span> on GitHub to send a test message, or use the AI Studio app URL for instant sends.
+                          <span className="font-bold text-white">Note about Static Hosting:</span> Static hosts (pages.dev / GitHub Pages) have no backend server, so clicking Send Update here cannot reach <span className="font-mono">/api/google-space-webhook</span> (HTTP 405). Your GitHub Actions secrets still run automatically on every push—or click <span className="font-semibold text-white">Run Workflow</span> on GitHub to send a test message, or use the AI Studio app URL for instant sends.
                         </p>
                         <a
                           href="https://github.com/thegoogleclassroom/windows11tiktok/actions/workflows/deploy.yml"
@@ -2871,7 +2874,7 @@ export function Admin() {
                         type="text"
                         value={spaceWebhookSummary}
                         onChange={(e) => setSpaceWebhookSummary(e.target.value)}
-                        placeholder="Enter one or more lines (line order becomes 1, 2, 3 for CentralTok Updates)..."
+                        placeholder="Enter one or more lines (line order becomes 1, 2, 3 for GalaxyTok Updates)..."
                         className="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-emerald-500"
                       />
                       <button
@@ -2882,7 +2885,7 @@ export function Admin() {
                             setSpaceWebhookStatus({
                               type: 'error',
                               message:
-                                'GitHub Pages is static hosting (no backend server), so browser POST requests return HTTP 405 even when your GitHub secrets are set. Your GitHub secrets run automatically on push or via GitHub Actions → Run workflow; open Admin on the AI Studio server URL to send live tests from this button.',
+                                'Static hosting (pages.dev / GitHub Pages) has no backend server, so browser POST requests return HTTP 405 even when secrets are set. GitHub secrets run automatically on push or via GitHub Actions → Run workflow; open Admin on the AI Studio server URL to send live tests from this button.',
                             });
                             return;
                           }
@@ -2894,13 +2897,13 @@ export function Admin() {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json' },
                               body: JSON.stringify({
-                                title: 'CentralTok Site Updated',
+                                title: 'GalaxyTok Site Updated',
                                 summary: summaryText,
-                                publicTitle: 'CentralTok Update',
+                                publicTitle: 'GalaxyTok Update',
                                 publicSummary: summaryText,
                                 audience: spaceWebhookAudience,
                                 updatedBy: currentUser?.username || 'Darden Network',
-                                pageUrl: 'https://thegoogleclassroom.github.io/windows11tiktok/'
+                                pageUrl: 'https://windows11-unblocked.pages.dev/#/'
                               })
                             });
                             const data = await res.json().catch(() => ({}));

@@ -86,7 +86,7 @@ describe('Google Space Webhook Payload (Owner: Darden Network)', () => {
     assert.ok(payload.text.includes('Test Webhook Alert'));
     assert.ok(payload.text.includes('Owner: Darden Network'));
     assert.equal(payload.cardsV2.length, 1);
-    assert.equal(payload.cardsV2[0].card.header.subtitle, 'CentralTok Dev - Updates • Owner: Darden Network');
+    assert.equal(payload.cardsV2[0].card.header.subtitle, 'GalaxyTok Dev - Updates • Owner: Darden Network');
 
     const widgets = payload.cardsV2[0].card.sections[0].widgets;
     const ownerWidget = widgets[0];

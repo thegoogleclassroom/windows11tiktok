@@ -87,8 +87,8 @@ export function GlobalMusicBubble() {
               )}
             </div>
             <div className="max-w-[120px] sm:max-w-[160px] text-left">
-              <p className="text-xs font-bold text-white truncate">{track.title || 'Central Music'}</p>
-              <p className="text-[10px] text-cyan-400 truncate">{track.artist || 'Aura OS'}</p>
+              <p className="text-xs font-bold text-white truncate">{track.title || 'Galaxy Music'}</p>
+              <p className="text-[10px] text-fuchsia-400 truncate">{track.artist || 'GalaxyTok Audio'}</p>
             </div>
             <button 
               onClick={(e) => {
@@ -120,8 +120,8 @@ export function GlobalMusicBubble() {
             <div className="relative z-10">
               <div className="flex justify-between items-center mb-5">
                 <div className="flex items-center gap-2">
-                  <Music size={16} className="text-cyan-400 animate-pulse" />
-                  <span className="text-xs font-extrabold uppercase tracking-widest text-cyan-400">Central Music</span>
+                  <Music size={16} className="text-fuchsia-400 animate-pulse" />
+                  <span className="text-xs font-extrabold uppercase tracking-widest text-fuchsia-400">Galaxy Music</span>
                 </div>
                 <button 
                   onClick={() => setIsExpanded(false)}

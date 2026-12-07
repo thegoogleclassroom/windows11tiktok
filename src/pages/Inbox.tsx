@@ -123,11 +123,11 @@ export function Inbox({ initialTab }: { initialTab?: InboxTab } = {}) {
           ...n, 
           fromUser: allUsers.find(u => u.id === n.fromUserId) || {
             id: n.fromUserId || 'system',
-            username: 'CentralTok Staff',
+            username: 'GalaxyTok Staff',
             handle: 'staff',
             avatarUrl: 'https://api.dicebear.com/7.x/bottts/svg?seed=staff',
-            email: 'staff@centraltok.local',
-            bio: 'Official CentralTok Team',
+            email: 'staff@galaxytok.local',
+            bio: 'Official GalaxyTok Team',
             following: [],
             followers: [],
             isPrivate: false

@@ -41,6 +41,7 @@ import {
   updateUserListeningState,
   getGameData,
   saveGameData,
+  isReadQuotaBlocked,
 } from '../lib/db';
 import { useAppStore } from '../store';
 import { User, AppSuggestion } from '../types';
@@ -275,8 +276,8 @@ export function GamesApps() {
         url: activeGameUrl,
         category: 'Arcade',
         color: 'indigo',
-        creator: 'CentralTok Playground',
-        description: 'Interactive web experience running inside CentralTok Playground.',
+        creator: 'GalaxyTok Playground',
+        description: 'Interactive web experience running inside GalaxyTok Playground.',
         youtubeTrailerId: 'MmB9b5njVbA',
         tags: ['Web', 'Arcade'],
       };
@@ -329,11 +330,13 @@ export function GamesApps() {
 
     const fetchAllUsers = async () => {
       if (typeof document !== 'undefined' && document.hidden) return;
-      const users = await getUsers();
-      setAllUsers(users);
+      if (isReadQuotaBlocked()) return;
+      try {
+        const users = await getUsers();
+        setAllUsers(users);
+      } catch {}
     };
     fetchAllUsers();
-    const userInterval = setInterval(fetchAllUsers, 180_000);
 
     const handleMessage = (event: MessageEvent) => {
       if (event.data?.type === 'CINEMA_PLAYING') {
@@ -349,7 +352,6 @@ export function GamesApps() {
     return () => {
       unsub();
       window.removeEventListener('message', handleMessage);
-      clearInterval(userInterval);
     };
   }, []);
 
@@ -719,7 +721,7 @@ export function GamesApps() {
                   {activeItem.title}
                 </h1>
                 <p className="text-xs text-zinc-400 truncate">
-                  {activeItem.creator || 'CentralTok Arcade'} · {activeItem.category}
+                  {activeItem.creator || 'GalaxyTok Arcade'} · {activeItem.category}
                   {activePlayers.length > 0 ? ` · ${activePlayers.length} online` : ''}
                 </p>
               </div>
@@ -746,7 +748,7 @@ export function GamesApps() {
             </div>
           </div>
 
-          {/* 2-Column Theater Layout matching "CentralTok New UI" */}
+          {/* 2-Column Theater Layout matching "GalaxyTok New UI" */}
           <div className="flex flex-col xl:flex-row gap-5 items-start">
             {/* LEFT / MAIN STAGE: Game Frame + Bottom Bar (Likes, Volume, Fullscreen) + Description */}
             <div className="flex-1 min-w-0 w-full flex flex-col gap-4">
@@ -932,7 +934,7 @@ export function GamesApps() {
                   <div>
                     <h2 className="text-base font-bold text-white tracking-tight">Description</h2>
                     <p className="text-xs text-zinc-400 mt-0.5">
-                      {activeItem.creator || 'CentralTok Arcade'} · {activeItem.category}
+                      {activeItem.creator || 'GalaxyTok Arcade'} · {activeItem.category}
                     </p>
                   </div>
                   <div className="flex items-center gap-4 text-xs text-zinc-400 font-medium">
@@ -1378,7 +1380,7 @@ export function GamesApps() {
                             {item.title}
                           </h3>
                           <p className="text-xs text-zinc-400 truncate mt-0.5">
-                            {item.creator || 'CentralTok'} · {item.category}
+                            {item.creator || 'GalaxyTok'} · {item.category}
                           </p>
                         </div>
                       </div>
@@ -1704,25 +1706,25 @@ export function GamesApps() {
 const DMCA_EMAIL = 'centraltok-developers@student.jths.org';
 
 const DMCA_POLICY_PARAGRAPHS: string[] = [
-  '1. At CentralTok, we respect intellectual property rights, original game creators, indie developers, publishers, and trademark holders around the world. If you believe any game, embedded web experience, thumbnail image, or application listed on our platform copies your work or infringes your copyright, you have the full right to submit a DMCA takedown request and request removal.',
+  '1. At GalaxyTok, we respect intellectual property rights, original game creators, indie developers, publishers, and trademark holders around the world. If you believe any game, embedded web experience, thumbnail image, or application listed on our platform copies your work or infringes your copyright, you have the full right to submit a DMCA takedown request and request removal.',
   '2. Every copyright takedown report and DMCA inquiry must be sent directly to our official developer compliance inbox at centraltok-developers@student.jths.org. Routing all copyright claims to this dedicated address ensures that our engineering and moderation team sees your message promptly instead of letting it get lost in general feedback.',
   '3. To process your takedown report accurately and without unnecessary delay, your email must clearly include four required details: the Date of your report, your Full Name, the exact Name of the Game (or app) involved, and an explicit explanation of How You Want It Removed for copyright compliance.',
-  '4. Including the Date helps our compliance team establish a verifiable timeline under the Digital Millennium Copyright Act, track response deadlines against our internal service-level targets, and document when a claim was first filed and received by CentralTok.',
+  '4. Including the Date helps our compliance team establish a verifiable timeline under the Digital Millennium Copyright Act, track response deadlines against our internal service-level targets, and document when a claim was first filed and received by GalaxyTok.',
   '5. Providing your Full Name (along with your studio name, publisher organization, or authorized legal representative capacity if applicable) enables us to verify that the request comes from a real rights holder or someone legally authorized to act on the copyright owner’s behalf.',
   '6. Specifying the exact Name of the Game as shown inside The Playground (plus any alternate title, URL, or screenshot if helpful) allows our developers to pinpoint the precise catalog entry in our database and eliminate confusion between similarly named titles or fan-made mods.',
   '7. Describing How You Want It Removed for copyright lets you control the exact remedy you expect—for example, whether you want complete deletion of the game and its playable HTML file, removal of the external iframe link, stripping of promotional thumbnails, or replacement with non-infringing attribution.',
   '8. Once your email arrives at centraltok-developers@student.jths.org, an automated or manual intake check logs the timestamp and assigns your claim a unique internal review reference so every action taken on the reported game can be audited later.',
   '9. Initial intake triage begins immediately upon staff review, typically within 12 to 24 hours of receiving your message. During this first phase, a developer checks that the four essential elements—date, name, game title, and requested copyright removal method—are clearly stated.',
   '10. If your message is missing minor formatting details but unmistakably identifies your copyrighted game and demands removal, we will still place the game under preliminary review rather than discarding your notice on a technicality, while replying to confirm any missing identification details.',
-  '11. After validating that the notice matches a live game or app on CentralTok, our team inspects the catalog configuration in our source data, static game archives, and public media folders to map every single reference linked to that reported game.',
+  '11. After validating that the notice matches a live game or app on GalaxyTok, our team inspects the catalog configuration in our source data, static game archives, and public media folders to map every single reference linked to that reported game.',
   '12. When a game is determined to be a copied build, unauthorized mirror, or unapproved HTML wrapper of your copyrighted software, we immediately initiate temporary quarantine by disabling public launch access so users can no longer open or stream the game while final cleanup runs.',
   '13. Temporary quarantine usually takes effect within 24 hours of verification and can happen within just a few hours when a claim clearly shows direct unauthorized copying of commercial or indie software.',
   '14. Following quarantine, our developers permanently remove the game card from the active Games & Apps catalog array so the title, category entry, and player-count badge disappear completely from the Browse view and search results.',
   '15. In addition to removing the card from the storefront UI, we purge any hosted HTML wrapper files, local script bundles, or stored third-party embed URLs associated with that game so the underlying game cannot be loaded even via direct URL paths.',
-  '16. If your copyright removal request also covers promotional artwork, store cover photos, or thumbnail icons displayed on CentralTok, we strip those image URLs and cached preview references alongside the game binary or HTML source.',
+  '16. If your copyright removal request also covers promotional artwork, store cover photos, or thumbnail icons displayed on GalaxyTok, we strip those image URLs and cached preview references alongside the game binary or HTML source.',
   '17. Sometimes a user-requested copyright notice specifies partial remediation—such as keeping a legitimate external credit link while removing a copied local file, or deleting only an unauthorized modified version rather than another licensed build. We carefully follow the exact removal method you specify in your email.',
   '18. We also scan our codebase and asset directories for duplicate filenames, alternate spellings, or earlier backup mirrors of the reported game so an infringing copy does not remain accessible under a slightly different slug or ID.',
-  '19. For external embedded games where the code itself lives on an upstream third-party host rather than our own repository, we immediately delist the entry, break the iframe connection, and block the external endpoint from appearing anywhere inside CentralTok.',
+  '19. For external embedded games where the code itself lives on an upstream third-party host rather than our own repository, we immediately delist the entry, break the iframe connection, and block the external endpoint from appearing anywhere inside GalaxyTok.',
   '20. When a reported game is connected to active user presence statuses (such as "Currently Playing" indicators on user profiles), those references are also cleared automatically once the game is disabled and removed from the live directory.',
   '21. While we execute permanent removal, our team records a cryptographic hash or internal identifier of the removed game file and its blocked source URLs in our private moderation blocklist to prevent future re-submissions.',
   '22. Maintaining that internal takedown blocklist guarantees that well-meaning community members who submit "Suggest New" game requests cannot accidentally persuade staff to re-add a title that was already taken down under your copyright claim.',
@@ -1740,10 +1742,10 @@ const DMCA_POLICY_PARAGRAPHS: string[] = [
   '34. We evaluate every copyright notice under good-faith standards and never charge any fee to file a DMCA takedown notice, verify ownership, or execute permanent removal of infringing software.',
   '35. If a developer or uploader believes a game was mistakenly identified or removed in error, they may submit a formal written explanation with proof of open-source licensing or written distribution permission to the same compliance address for manual review.',
   '36. Under standard DMCA counter-notification timelines, if a valid counter-notice backed by clear licensing proof is received, we notify the original complainant and wait 10 to 14 business days before considering any restoration—and never restore commercially copyrighted games without explicit owner consent.',
-  '37. Users or submitters who repeatedly upload or request unauthorized copies of copyrighted games after warnings face restrictions on submitting new game suggestions or sharing links on CentralTok.',
-  '38. Beyond reactive DMCA processing, CentralTok developers conduct periodic catalog reviews to replace unofficial assets, verify third-party embed permissions, and remove risky or unverified links before complaints ever arise.',
+  '37. Users or submitters who repeatedly upload or request unauthorized copies of copyrighted games after warnings face restrictions on submitting new game suggestions or sharing links on GalaxyTok.',
+  '38. Beyond reactive DMCA processing, GalaxyTok developers conduct periodic catalog reviews to replace unofficial assets, verify third-party embed permissions, and remove risky or unverified links before complaints ever arise.',
   '39. By maintaining transparent communication through centraltok-developers@student.jths.org and adhering strictly to clear 24-to-72-hour takedown workflows, we aim to protect creators’ hard work while keeping our educational community safe and compliant.',
-  '40. Thank you for helping keep CentralTok respectful of original creators; whenever you need any copied game or copyrighted material removed, email centraltok-developers@student.jths.org with the Date, your Name, the Game Name, and How You Want It Removed for copyright, and our team will take swift, thorough action.',
+  '40. Thank you for helping keep GalaxyTok respectful of original creators; whenever you need any copied game or copyrighted material removed, email centraltok-developers@student.jths.org with the Date, your Name, the Game Name, and How You Want It Removed for copyright, and our team will take swift, thorough action.',
 ];
 
 export function DMCAPage() {
@@ -1763,7 +1765,7 @@ export function DMCAPage() {
   };
 
   const formattedBody = [
-    'DMCA / Copyright Removal Request - CentralTok',
+    'DMCA / Copyright Removal Request - GalaxyTok',
     '',
     `Date: ${claimDate || '[Insert Date]'}`,
     `Full Name / Rights Holder: ${claimName.trim() || '[Insert Your Full Name]'}`,

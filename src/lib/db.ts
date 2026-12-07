@@ -2389,7 +2389,7 @@ export const requestCentralProVerification = async (user: User, plan: 'monthly' 
           userId: admin.id,
           type: 'centralpro_update',
           fromUserId: user.id,
-          title: '🚨 Priority Support: CentralPro Payment Verification',
+          title: '🚨 Priority Support: GalaxyPro Payment Verification',
           message: `@${user.handle} submitted confirmation for ${plan === 'forever' ? '$1 Forever' : '$0.50 Monthly'}. Check Cash App $ZaelLac and verify note @${user.handle}.`,
           read: false,
           timestamp: Date.now(),
@@ -2408,7 +2408,7 @@ export const requestCentralProVerification = async (user: User, plan: 'monthly' 
 
     return newReq;
   } catch (err) {
-    console.error("Error requesting CentralPro verification:", err);
+    console.error("Error requesting GalaxyPro verification:", err);
     throw err;
   }
 };
@@ -2438,15 +2438,15 @@ export const approveCentralProPayment = async (requestId: string, adminUser: Use
       userId: req.userId,
       type: 'centralpro_update',
       fromUserId: adminUser.id,
-      title: '🚀 CentralPro Activated!',
-      message: 'Your part of the CentralPro Community Welcome!!, Heres your perks: Custom Profile Banner, Multiple Display Name Fonts, All Verified Perks, and the Cosmic CentralPro Rocket Badge!',
+      title: '🚀 GalaxyPro Activated!',
+      message: 'You are part of the GalaxyPro Community — Welcome!! Here are your perks: Custom Profile Banner, Multiple Display Name Fonts, All Verified Perks, and the Cosmic GalaxyPro Rocket Badge!',
       read: false,
       timestamp: Date.now(),
       isImportant: true
     });
     await saveNotifications(notifs);
   } catch (err) {
-    console.error("Error approving CentralPro payment:", err);
+    console.error("Error approving GalaxyPro payment:", err);
     throw err;
   }
 };
@@ -2474,15 +2474,15 @@ export const declineCentralProPayment = async (requestId: string, adminUser: Use
       userId: req.userId,
       type: 'centralpro_update',
       fromUserId: adminUser.id,
-      title: '⚠️ CentralPro Payment Declined',
-      message: 'Your CentralPro payment was declined. We could not verify your Cash App payment. Please ensure you put your username in the note or contact support.',
+      title: '⚠️ GalaxyPro Payment Declined',
+      message: 'Your GalaxyPro payment was declined. We could not verify your Cash App payment. Please ensure you put your username in the note or contact support.',
       read: false,
       timestamp: Date.now(),
       isImportant: true
     });
     await saveNotifications(notifs);
   } catch (err) {
-    console.error("Error declining CentralPro payment:", err);
+    console.error("Error declining GalaxyPro payment:", err);
     throw err;
   }
 };
@@ -2729,8 +2729,8 @@ export const saveAppSettings = async (settings: Partial<GlobalAppSettings> & { u
     if (previous.siteShutdownMode !== merged.siteShutdownMode) {
       publicStatusItems.push(
         merged.siteShutdownMode
-          ? 'CentralTok is temporarily closed for scheduled maintenance.'
-          : 'CentralTok maintenance is finished and the site is back online!'
+          ? 'GalaxyTok is temporarily closed for scheduled maintenance.'
+          : 'GalaxyTok maintenance is finished and the site is back online!'
       );
     }
     if (previous.gamesAppsCrashed !== merged.gamesAppsCrashed) {
@@ -2743,8 +2743,8 @@ export const saveAppSettings = async (settings: Partial<GlobalAppSettings> & { u
     if (previous.serverCrashed !== merged.serverCrashed) {
       publicStatusItems.push(
         merged.serverCrashed
-          ? 'Some CentralTok services are experiencing temporary downtime.'
-          : 'All CentralTok services are restored and running normally!'
+          ? 'Some GalaxyTok services are experiencing temporary downtime.'
+          : 'All GalaxyTok services are restored and running normally!'
       );
     }
     if (previous.firebaseShutdownEnabled !== merged.firebaseShutdownEnabled) {
@@ -2763,7 +2763,7 @@ export const saveAppSettings = async (settings: Partial<GlobalAppSettings> & { u
       summary: `Updated ${settingChanges.length} platform setting(s).`,
       changes: settingChanges,
       audience: publicStatusItems.length > 0 ? 'both' : 'dev',
-      publicTitle: 'CentralTok Service Status Update',
+      publicTitle: 'GalaxyTok Service Status Update',
       publicItems: publicStatusItems,
     });
   }

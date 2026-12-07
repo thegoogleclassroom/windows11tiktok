@@ -60,7 +60,7 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
       username: displayName || email.split('@')[0],
       handle: (displayName ? displayName.replace(/\s+/g, '').toLowerCase() : email.split('@')[0]) + Math.floor(Math.random() * 1000),
       avatarUrl: photoURL || `https://api.dicebear.com/7.x/avataaars/svg?seed=${email}`,
-      bio: isOwner ? 'Owner of CentralTok' : 'BETA user :D',
+      bio: isOwner ? 'Owner of GalaxyTok' : 'BETA user :D',
       following: [],
       followers: [],
       isPrivate: false,
@@ -68,7 +68,7 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
       role: isOwner ? 'owner' : 'user',
       createdAt: createdAtNow,
       lastActive: createdAtNow,
-      lastAction: 'Joined CentralTok',
+      lastAction: 'Joined GalaxyTok',
     };
 
     const linkedBan = await getBannedUserByDeviceId(deviceId);
@@ -178,12 +178,15 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
         <motion.div
           layout
           transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-          className="bg-white dark:bg-zinc-900 w-full max-w-md rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in duration-200 relative shrink-0"
+          className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-purple-500/25 w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200 relative shrink-0"
         >
           <div className="p-6">
-            <h2 className="text-2xl font-bold text-center mb-6 text-zinc-900 dark:text-white">
-              {isSignUp ? 'Sign up for CentralTok' : 'Log in to CentralTok'}
+            <h2 className="font-display text-2xl font-black text-center mb-1 text-zinc-900 dark:text-white">
+              {isSignUp ? 'Sign up for GalaxyTok' : 'Log in to GalaxyTok'}
             </h2>
+            <p className="text-xs text-center text-zinc-500 dark:text-zinc-400 mb-5">
+              Connect across schools on GalaxyTok V3
+            </p>
             
             <form onSubmit={handleAuth} noValidate className="space-y-4">
               <div>
@@ -194,7 +197,7 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
                   autoComplete="email"
                   value={email}
                   onChange={e => setEmail(e.target.value)}
-                  className="w-full px-4 py-2 bg-zinc-100 dark:bg-zinc-800 border-transparent focus:bg-white dark:focus:bg-zinc-900 focus:border-pink-500 focus:ring-2 focus:ring-pink-500 rounded-lg outline-none text-zinc-900 dark:text-white transition-all"
+                  className="w-full px-4 py-2 bg-zinc-100 dark:bg-zinc-800 border-transparent focus:bg-white dark:focus:bg-zinc-900 focus:border-purple-500 focus:ring-2 focus:ring-purple-500 rounded-lg outline-none text-zinc-900 dark:text-white transition-all"
                   placeholder="******.******@student.jths.org"
                 />
               </div>
@@ -206,7 +209,7 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
                   autoComplete={isSignUp ? 'new-password' : 'current-password'}
                   value={password}
                   onChange={e => setPassword(e.target.value)}
-                  className="w-full px-4 py-2 bg-zinc-100 dark:bg-zinc-800 border-transparent focus:bg-white dark:focus:bg-zinc-900 focus:border-pink-500 focus:ring-2 focus:ring-pink-500 rounded-lg outline-none text-zinc-900 dark:text-white transition-all"
+                  className="w-full px-4 py-2 bg-zinc-100 dark:bg-zinc-800 border-transparent focus:bg-white dark:focus:bg-zinc-900 focus:border-purple-500 focus:ring-2 focus:ring-purple-500 rounded-lg outline-none text-zinc-900 dark:text-white transition-all"
                   placeholder="Password"
                 />
               </div>
@@ -216,7 +219,7 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
               <button 
                 type="submit" 
                 disabled={loading}
-                className="w-full flex justify-center items-center h-12 bg-pink-600 hover:bg-pink-700 text-white font-semibold rounded-lg transition-colors disabled:opacity-50"
+                className="w-full flex justify-center items-center h-12 bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:opacity-95 text-white font-semibold rounded-lg transition-all shadow-lg shadow-purple-500/20 disabled:opacity-50"
               >
                 {loading ? <Loader2 className="animate-spin" size={20} /> : (isSignUp ? 'Sign up' : 'Log in')}
               </button>

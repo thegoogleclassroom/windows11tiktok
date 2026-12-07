@@ -3,18 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Central Music - Aura OS</title>
+    <title>Galaxy Music - GalaxyTok</title>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700;800&display=swap" rel="stylesheet">
     <style>
         :root {
-            --accent: #00f2fe;
-            --accent-glow: rgba(0, 242, 254, 0.4);
-            --brand-gradient: linear-gradient(135deg, #00c6ff 0%, #0072ff 100%);
-            --glass-bg: rgba(15, 23, 42, 0.75);
-            --glass-border: rgba(255, 255, 255, 0.08);
-            --bg-dark: #050b14;
+            --accent: #c084fc;
+            --accent-glow: rgba(168, 85, 247, 0.45);
+            --brand-gradient: linear-gradient(135deg, #9333ea 0%, #e879f9 55%, #22d3ee 100%);
+            --glass-bg: rgba(16, 12, 34, 0.78);
+            --glass-border: rgba(192, 132, 252, 0.16);
+            --bg-dark: #070412;
             --text-main: #ffffff;
-            --text-dim: #94a3b8;
+            --text-dim: #a1a1aa;
         }
 
         * { box-sizing: border-box; -webkit-font-smoothing: antialiased; scroll-behavior: smooth; }
@@ -51,7 +51,7 @@
         }
 
         .sidebar-header { padding: 30px; border-bottom: 1px solid var(--glass-border); }
-        .sidebar-header h2 { font-weight: 800; letter-spacing: -1px; margin: 0; font-size: 1.5rem; background: linear-gradient(to right, #00f2fe, #4facfe); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .sidebar-header h2 { font-weight: 800; letter-spacing: -1px; margin: 0; font-size: 1.5rem; background: linear-gradient(to right, #c084fc, #f472b6, #22d3ee); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
 
         #queue-list { flex: 1; overflow-y: auto; padding: 20px; }
         #queue-list::-webkit-scrollbar { width: 6px; }
@@ -157,26 +157,26 @@
 
     <aside id="sidebar">
         <div class="sidebar-header">
-            <h2>Central <span style="color:#ffffff">Music</span></h2>
-            <p style="font-size: 0.7rem; color: var(--accent); margin: 6px 0 0; font-weight: 700; letter-spacing: 1px;">AURA OS AUDIO SYSTEM</p>
+            <h2>Galaxy <span style="color:#ffffff">Music</span></h2>
+            <p style="font-size: 0.7rem; color: var(--accent); margin: 6px 0 0; font-weight: 700; letter-spacing: 1px;">GALAXYTOK AUDIO SYSTEM</p>
         </div>
         <div id="queue-list"></div>
         <div style="padding: 25px;">
             <button class="btn-add" style="width:100%;" onclick="showOverlay('search-overlay')">+ Discover Tracks & Albums</button>
         </div>
         <div style="padding: 15px 30px; font-size: 0.7rem; color: var(--text-dim); border-top: 1px solid var(--glass-border); text-align: center;">
-            Central Music &bull; Aura OS
+            Galaxy Music &bull; GalaxyTok
         </div>
     </aside>
 
     <main>
-        <div id="listen-along-pill" style="display:none; position:absolute; top:20px; left:50%; transform:translateX(-50%); background:rgba(0,242,254,0.14); border:1px solid rgba(0,242,254,0.5); color:#00f2fe; padding:8px 18px; border-radius:999px; font-size:0.75rem; font-weight:800; letter-spacing:0.5px; z-index:30; backdrop-filter:blur(12px); align-items:center; gap:10px; box-shadow:0 8px 25px rgba(0,242,254,0.2);">
-            <span style="width:8px; height:8px; border-radius:50%; background:#00f2fe; display:inline-block;"></span>
+        <div id="listen-along-pill" style="display:none; position:absolute; top:20px; left:50%; transform:translateX(-50%); background:rgba(168,85,247,0.16); border:1px solid rgba(192,132,252,0.5); color:#e879f9; padding:8px 18px; border-radius:999px; font-size:0.75rem; font-weight:800; letter-spacing:0.5px; z-index:30; backdrop-filter:blur(12px); align-items:center; gap:10px; box-shadow:0 8px 25px rgba(168,85,247,0.25);">
+            <span style="width:8px; height:8px; border-radius:50%; background:#e879f9; display:inline-block;"></span>
             <span id="listen-along-text">LISTENING ALONG</span>
-            <button id="tap-sync-audio-btn" onclick="retrySyncPlay()" style="display:none; background:#00f2fe; color:#050b14; border:none; border-radius:999px; padding:4px 10px; font-weight:800; font-size:0.7rem; cursor:pointer;">Tap to Hear Audio</button>
+            <button id="tap-sync-audio-btn" onclick="retrySyncPlay()" style="display:none; background:#e879f9; color:#070412; border:none; border-radius:999px; padding:4px 10px; font-weight:800; font-size:0.7rem; cursor:pointer;">Tap to Hear Audio</button>
         </div>
         <div id="art-zone">
-            <div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:rgba(0,242,254,0.05); color:var(--accent); font-weight:800; font-size:1.5rem; text-align:center; padding:20px;">Central Music</div>
+            <div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:rgba(168,85,247,0.08); color:var(--accent); font-weight:800; font-size:1.5rem; text-align:center; padding:20px;">Galaxy Music</div>
         </div>
         
         <div class="track-meta">
@@ -228,7 +228,7 @@
     <audio id="player"></audio>
 
     <script>
-        // Ensure miniplayer stays hidden while inside Central Music app
+        // Ensure miniplayer stays hidden while inside Galaxy Music app
         localStorage.setItem('aura_in_music_app', 'true');
         window.addEventListener('beforeunload', () => {
             localStorage.setItem('aura_in_music_app', 'false');

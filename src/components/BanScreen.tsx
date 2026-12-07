@@ -100,7 +100,7 @@ export function BanScreen() {
         ) : (
           <div className="mb-6 space-y-3">
             <p className="text-zinc-300 leading-relaxed text-sm">
-              Your account has been permanently suspended from CentralTok.
+              Your account has been permanently suspended from GalaxyTok.
             </p>
             <div className="p-3.5 bg-red-950/40 border border-red-800/50 rounded-xl text-red-200 text-sm whitespace-pre-wrap break-words">
               <span className="font-bold block mb-1 text-red-400">Ban Reason (Staff/Owner):</span>

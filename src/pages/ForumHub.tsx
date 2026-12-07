@@ -38,9 +38,9 @@ export function ForumHub() {
         
         {/* Hub Header */}
         <div className="text-center max-w-xl mx-auto pt-4 md:pt-8 space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-800/80 border border-zinc-700/60 text-xs font-black uppercase tracking-widest text-zinc-300">
-            <span className="w-2 h-2 rounded-full bg-pink-500 animate-pulse" />
-            CentralTok Community Forums
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-950/50 border border-purple-500/40 text-xs font-black uppercase tracking-widest text-purple-200">
+            <span className="w-2 h-2 rounded-full bg-purple-400 animate-pulse" />
+            GalaxyTok Community Forums
           </div>
           <h1 className="text-3xl md:text-5xl font-black tracking-tight text-white">
             Where would you like to go?
