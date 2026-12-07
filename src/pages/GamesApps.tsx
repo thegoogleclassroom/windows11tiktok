@@ -1514,10 +1514,10 @@ export function GamesApps() {
                 <p className="text-xs text-zinc-400 mt-0.5 max-w-2xl">
                   If any title infringes your copyright, review our 40-paragraph DMCA policy or email{' '}
                   <a
-                    href="mailto:centraltok-developers@student.jths.org"
+                    href="mailto:darden.networkproxys@gmail.com"
                     className="text-pink-400 font-semibold hover:underline select-text"
                   >
-                    centraltok-developers@student.jths.org
+                    darden.networkproxys@gmail.com
                   </a>
                   .
                 </p>
@@ -1703,17 +1703,17 @@ export function GamesApps() {
   );
 }
 
-const DMCA_EMAIL = 'centraltok-developers@student.jths.org';
+const DMCA_EMAIL = 'darden.networkproxys@gmail.com';
 
 const DMCA_POLICY_PARAGRAPHS: string[] = [
   '1. At GalaxyTok, we respect intellectual property rights, original game creators, indie developers, publishers, and trademark holders around the world. If you believe any game, embedded web experience, thumbnail image, or application listed on our platform copies your work or infringes your copyright, you have the full right to submit a DMCA takedown request and request removal.',
-  '2. Every copyright takedown report and DMCA inquiry must be sent directly to our official developer compliance inbox at centraltok-developers@student.jths.org. Routing all copyright claims to this dedicated address ensures that our engineering and moderation team sees your message promptly instead of letting it get lost in general feedback.',
+  '2. Every copyright takedown report and DMCA inquiry must be sent directly to our official developer compliance inbox at darden.networkproxys@gmail.com. Routing all copyright claims to this dedicated address ensures that our engineering and moderation team sees your message promptly instead of letting it get lost in general feedback.',
   '3. To process your takedown report accurately and without unnecessary delay, your email must clearly include four required details: the Date of your report, your Full Name, the exact Name of the Game (or app) involved, and an explicit explanation of How You Want It Removed for copyright compliance.',
   '4. Including the Date helps our compliance team establish a verifiable timeline under the Digital Millennium Copyright Act, track response deadlines against our internal service-level targets, and document when a claim was first filed and received by GalaxyTok.',
   '5. Providing your Full Name (along with your studio name, publisher organization, or authorized legal representative capacity if applicable) enables us to verify that the request comes from a real rights holder or someone legally authorized to act on the copyright owner’s behalf.',
   '6. Specifying the exact Name of the Game as shown inside The Playground (plus any alternate title, URL, or screenshot if helpful) allows our developers to pinpoint the precise catalog entry in our database and eliminate confusion between similarly named titles or fan-made mods.',
   '7. Describing How You Want It Removed for copyright lets you control the exact remedy you expect—for example, whether you want complete deletion of the game and its playable HTML file, removal of the external iframe link, stripping of promotional thumbnails, or replacement with non-infringing attribution.',
-  '8. Once your email arrives at centraltok-developers@student.jths.org, an automated or manual intake check logs the timestamp and assigns your claim a unique internal review reference so every action taken on the reported game can be audited later.',
+  '8. Once your email arrives at darden.networkproxys@gmail.com, an automated or manual intake check logs the timestamp and assigns your claim a unique internal review reference so every action taken on the reported game can be audited later.',
   '9. Initial intake triage begins immediately upon staff review, typically within 12 to 24 hours of receiving your message. During this first phase, a developer checks that the four essential elements—date, name, game title, and requested copyright removal method—are clearly stated.',
   '10. If your message is missing minor formatting details but unmistakably identifies your copyrighted game and demands removal, we will still place the game under preliminary review rather than discarding your notice on a technicality, while replying to confirm any missing identification details.',
   '11. After validating that the notice matches a live game or app on GalaxyTok, our team inspects the catalog configuration in our source data, static game archives, and public media folders to map every single reference linked to that reported game.',
@@ -1731,12 +1731,12 @@ const DMCA_POLICY_PARAGRAPHS: string[] = [
   '23. Every removal step—from catalog entry deletion to public asset purging and build regeneration—is tested against both desktop and mobile navigation routes to verify that no stale page, cached card, or broken iframe lingers on the site.',
   '24. After removing the files and updating the production bundle, we redeploy the updated build so CDN edges, static hosting servers, and browser entry bundles stop serving the removed game globally.',
   '25. For clients whose browsers still hold temporary local cache data, our updated application manifests force a fresh catalog load on their next visit so the taken-down game vanishes cleanly without manual browser resets.',
-  '26. Across standard verified DMCA reports sent to centraltok-developers@student.jths.org, our target timeline is 12 to 24 hours for initial receipt acknowledgment and preliminary assessment.',
+  '26. Across standard verified DMCA reports sent to darden.networkproxys@gmail.com, our target timeline is 12 to 24 hours for initial receipt acknowledgment and preliminary assessment.',
   '27. Immediate access restriction or temporary hiding of a clearly infringing copied game is completed within 24 to 48 hours of receiving a complete takedown notice.',
   '28. Full permanent takedown—including source catalog removal, hosted HTML deletion, thumbnail stripping, and live production deployment—is typically finished within 48 to 72 hours (2 to 3 days) from the time your complete email arrives.',
   '29. In more complex cases—such as disputes involving multiple co-developers, unclear ownership documentation, multi-part game series, or third-party licensing questions—final permanent resolution may take up to 3 to 5 business days while we complete thorough verification.',
   '30. During weekends, school holidays, or peak academic exam periods when our student-developer maintainers monitor the inbox in shifts, initial response times may stretch slightly toward the 48-hour mark, though urgent clear-cut piracy claims remain top priority.',
-  '31. As soon as the game has been completely removed according to your instructions, we send a written confirmation reply back to the email address you used to contact centraltok-developers@student.jths.org.',
+  '31. As soon as the game has been completely removed according to your instructions, we send a written confirmation reply back to the email address you used to contact darden.networkproxys@gmail.com.',
   '32. That completion email confirms the exact date the takedown finished, lists the removed game name and assets, verifies how the copyright material was handled, and provides a point of contact in case you ever spot residual copies.',
   '33. If we require clarification before acting—for example, if an email mentions a franchise broadly without specifying which title in the catalog was copied, or omits how you want the copyright removed—we will write back promptly asking only for the specific missing detail.',
   '34. We evaluate every copyright notice under good-faith standards and never charge any fee to file a DMCA takedown notice, verify ownership, or execute permanent removal of infringing software.',
@@ -1744,8 +1744,8 @@ const DMCA_POLICY_PARAGRAPHS: string[] = [
   '36. Under standard DMCA counter-notification timelines, if a valid counter-notice backed by clear licensing proof is received, we notify the original complainant and wait 10 to 14 business days before considering any restoration—and never restore commercially copyrighted games without explicit owner consent.',
   '37. Users or submitters who repeatedly upload or request unauthorized copies of copyrighted games after warnings face restrictions on submitting new game suggestions or sharing links on GalaxyTok.',
   '38. Beyond reactive DMCA processing, GalaxyTok developers conduct periodic catalog reviews to replace unofficial assets, verify third-party embed permissions, and remove risky or unverified links before complaints ever arise.',
-  '39. By maintaining transparent communication through centraltok-developers@student.jths.org and adhering strictly to clear 24-to-72-hour takedown workflows, we aim to protect creators’ hard work while keeping our educational community safe and compliant.',
-  '40. Thank you for helping keep GalaxyTok respectful of original creators; whenever you need any copied game or copyrighted material removed, email centraltok-developers@student.jths.org with the Date, your Name, the Game Name, and How You Want It Removed for copyright, and our team will take swift, thorough action.',
+  '39. By maintaining transparent communication through darden.networkproxys@gmail.com and adhering strictly to clear 24-to-72-hour takedown workflows, we aim to protect creators’ hard work while keeping our educational community safe and compliant.',
+  '40. Thank you for helping keep GalaxyTok respectful of original creators; whenever you need any copied game or copyrighted material removed, email darden.networkproxys@gmail.com with the Date, your Name, the Game Name, and How You Want It Removed for copyright, and our team will take swift, thorough action.',
 ];
 
 export function DMCAPage() {

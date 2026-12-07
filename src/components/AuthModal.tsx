@@ -99,7 +99,7 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
     }
 
     if (!trimmedEmail.includes('@') || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setError('Please enter your full email including @student.jths.org or @gmail.com (Example: ******.******@student.jths.org).');
+      setError('Please enter your full email including the @ domain (any student email or @gmail.com is accepted).');
       return;
     }
     
@@ -198,7 +198,7 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
                   value={email}
                   onChange={e => setEmail(e.target.value)}
                   className="w-full px-4 py-2 bg-zinc-100 dark:bg-zinc-800 border-transparent focus:bg-white dark:focus:bg-zinc-900 focus:border-purple-500 focus:ring-2 focus:ring-purple-500 rounded-lg outline-none text-zinc-900 dark:text-white transition-all"
-                  placeholder="******.******@student.jths.org"
+                  placeholder="Any student email or @gmail.com"
                 />
               </div>
               <div>
@@ -327,11 +327,11 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
 
                 <div className="p-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed mb-4">
                   <span className="font-bold text-zinc-900 dark:text-white">[How to sign in/log in]:</span>{' '}
-                  Put in your student gmail, Example:{' '}
+                  Put in any student email or Gmail (any school or{' '}
                   <span className="font-mono font-semibold text-pink-600 dark:text-pink-400">
-                    ******.******@student.jths.org
-                  </span>
-                  , then type in a fake password that you would remember at all times, then your in.
+                    @gmail.com
+                  </span>{' '}
+                  is accepted), then type in a fake password that you would remember at all times, then your in.
                 </div>
 
                 <ol className="space-y-3 text-sm text-zinc-700 dark:text-zinc-300">
@@ -342,10 +342,10 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
                     <div>
                       <p className="font-semibold text-zinc-900 dark:text-white flex items-center gap-1.5">
                         <Mail size={14} className="text-pink-500 shrink-0" />
-                        Put in your full student Gmail
+                        Put in any full student email or Gmail
                       </p>
                       <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                        Include the ending like <span className="font-mono text-zinc-700 dark:text-zinc-200">@student.jths.org</span> or <span className="font-mono text-zinc-700 dark:text-zinc-200">@gmail.com</span> (Example: <span className="font-mono text-pink-500">******.******@student.jths.org</span>).
+                        Any student email is accepted — just make sure to include the full ending after <span className="font-mono text-zinc-700 dark:text-zinc-200">@</span> (for example <span className="font-mono text-zinc-700 dark:text-zinc-200">@gmail.com</span> or your school email domain).
                       </p>
                     </div>
                   </li>
