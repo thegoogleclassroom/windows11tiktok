@@ -1426,7 +1426,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <GlobalMusicBubble />
       <IframeDomainNotice />
       <CentralProModal isOpen={showCentralProModal} onClose={() => setShowCentralProModal(false)} />
-      {showQualityModal && (
+      {!isIntro && showQualityModal && (
         <QualityComparisonModal
           currentMode={qualityMode}
           onSelect={(mode) => setQualityMode(mode)}

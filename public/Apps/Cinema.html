@@ -20,9 +20,24 @@
       };
     }
 
-    // 2. Anti-Ad Popup Shield: Intercept unwanted window.open spam popups on video player clicks
+    // 2. Anti-Ad Popup Shield & Third-Party Cookie Blocker (keeps YouTube cookies)
     window._blockPopups = true;
     window._strictSandbox = false;
+    window._blockThirdPartyCookies = true;
+
+    function isYouTubeUrl(url) {
+      return /(?:^https?:\/\/)?(?:www\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/i.test(String(url || ''));
+    }
+
+    if (window.location.protocol === 'https:') {
+      try {
+        const cspMeta = document.createElement('meta');
+        cspMeta.httpEquiv = 'Content-Security-Policy';
+        cspMeta.content = 'upgrade-insecure-requests';
+        document.head.appendChild(cspMeta);
+      } catch(e) {}
+    }
+
     try {
       const origOpen = window.open;
       window.open = function(url, target, features) {
@@ -1149,7 +1164,7 @@
           </div>
 
           <div class="video-frame-wrap">
-            <iframe id="videoFrame" allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write"></iframe>
+            <iframe id="videoFrame" credentialless referrerpolicy="no-referrer" allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write"></iframe>
             
             <div class="video-placeholder" id="videoPlaceholder">
               <div class="spinner"></div>
@@ -1175,8 +1190,9 @@
                 </p>
                 <ul>
                   <li>Click <strong>⚡ Auto-Find Working</strong> to scan all 48+ servers on your current Wi-Fi and jump to one that connects cleanly.</li>
-                  <li>Look for servers marked <strong style="color:#4ade80;">Reachable</strong> in the right sidebar — domains marked <strong style="color:#f87171;">Blocked</strong> failed TLS/DNS on your network.</li>
-                  <li>If your school blocks every embed domain, click <strong>🎬 Trailer</strong> or paste a working mirror domain below:</li>
+                  <li><strong>VixSrc (4K)</strong> is now set as the #1 primary server with <strong>Block 3P Cookies (Keep YT)</strong> enabled in the sidebar so stale cookies don&apos;t break embeds.</li>
+                  <li>If an embed still stalls on Chrome, clearing site cookies (except YouTube/Google) and clicking <strong>⚡ Auto-Find Working</strong> usually fixes it right away.</li>
+                  <li>Or click <strong>🎬 Trailer</strong> / paste a custom working mirror below:</li>
                 </ul>
                 <div class="custom-mirror-row">
                   <input type="url" class="custom-mirror-input" id="customMirrorInput" placeholder="https://working-mirror.example (base URL)" />
@@ -1222,6 +1238,16 @@
                   <span class="skip-badge" style="background: rgba(34, 197, 94, 0.2); color: var(--success);">Protected</span>
                 </div>
                 <div class="skip-desc">Blocks popup windows without breaking video players</div>
+              </div>
+              <div class="toggle-switch"></div>
+            </div>
+            <div class="skip-toggle active" id="cookieShieldToggle" onclick="toggleThirdPartyCookieBlock()" style="margin-top: 8px;">
+              <div class="skip-info">
+                <div class="skip-label">
+                  Block 3P Cookies
+                  <span class="skip-badge" style="background: rgba(34, 197, 94, 0.2); color: var(--success);">Keep YT</span>
+                </div>
+                <div class="skip-desc">Isolates embed cookies (allows YouTube)</div>
               </div>
               <div class="toggle-switch"></div>
             </div>
@@ -1404,6 +1430,12 @@
         direct(url) {
           const frame = document.getElementById('videoFrame');
           frame.src = 'about:blank';
+          frame.setAttribute('referrerpolicy', 'no-referrer');
+          if (window._blockThirdPartyCookies && !isYouTubeUrl(url)) {
+            frame.setAttribute('credentialless', '');
+          } else {
+            frame.removeAttribute('credentialless');
+          }
           if (window._strictSandbox) {
             frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
           } else {
@@ -1419,11 +1451,13 @@
         aboutblank(url) {
           const frame = document.getElementById('videoFrame');
           frame.removeAttribute('sandbox');
+          frame.removeAttribute('credentialless');
           frame.src = 'about:blank';
           const sbox = window._strictSandbox ? 'sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"' : '';
+          const credAttr = (window._blockThirdPartyCookies && !isYouTubeUrl(url)) ? 'credentialless' : '';
           const html = `<!DOCTYPE html>
 <html><head><meta charset="UTF-8"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;}iframe{width:100%;height:100%;border:none;}</style></head>
-<body><iframe src="${url}" ${sbox} allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write"></iframe></body></html>`;
+<body><iframe src="${url}" ${sbox} ${credAttr} referrerpolicy="no-referrer" allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write"></iframe></body></html>`;
           
           setTimeout(() => {
             try {
@@ -1442,10 +1476,12 @@
         datauri(url) {
           const frame = document.getElementById('videoFrame');
           frame.removeAttribute('sandbox');
+          frame.removeAttribute('credentialless');
           const sbox = window._strictSandbox ? 'sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"' : '';
+          const credAttr = (window._blockThirdPartyCookies && !isYouTubeUrl(url)) ? 'credentialless' : '';
           const html = `<!DOCTYPE html>
 <html><head><meta charset="UTF-8"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;}iframe{width:100%;height:100%;border:none;}</style></head>
-<body><iframe src="${url}" ${sbox} allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write"></iframe></body></html>`;
+<body><iframe src="${url}" ${sbox} ${credAttr} referrerpolicy="no-referrer" allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write"></iframe></body></html>`;
           
           const base64 = btoa(unescape(encodeURIComponent(html)));
           frame.src = `data:text/html;base64,${base64}`;
@@ -1456,10 +1492,12 @@
         blob(url) {
           const frame = document.getElementById('videoFrame');
           frame.removeAttribute('sandbox');
+          frame.removeAttribute('credentialless');
           const sbox = window._strictSandbox ? 'sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"' : '';
+          const credAttr = (window._blockThirdPartyCookies && !isYouTubeUrl(url)) ? 'credentialless' : '';
           const html = `<!DOCTYPE html>
 <html><head><meta charset="UTF-8"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;}iframe{width:100%;height:100%;border:none;}</style></head>
-<body><iframe src="${url}" ${sbox} allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write"></iframe></body></html>`;
+<body><iframe src="${url}" ${sbox} ${credAttr} referrerpolicy="no-referrer" allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write"></iframe></body></html>`;
           
           if (frame._currentBlob) {
             URL.revokeObjectURL(frame._currentBlob);
@@ -1528,6 +1566,14 @@
     
     const VideoSources = [
       {
+        name: 'VixSrc (4K)',
+        url: 'https://vixsrc.to/${t}/${id}${se}',
+        quality: '4K',
+        speed: 'fast',
+        priority: 1,
+        note: 'Primary Clean Adaptive Player'
+      },
+      {
         name: 'VidLink Pro (4K)',
         url: 'https://vidlink.pro/${t}/${id}${se}',
         quality: '4K',
@@ -1542,14 +1588,6 @@
         speed: 'fast',
         priority: 1,
         note: 'Fast Multi-Server & Anime'
-      },
-      {
-        name: 'VixSrc (4K)',
-        url: 'https://vixsrc.to/${t}/${id}${se}',
-        quality: '4K',
-        speed: 'fast',
-        priority: 1,
-        note: 'Direct Adaptive Player'
       },
       {
         name: 'VidFast Pro',
@@ -1857,14 +1895,6 @@
         note: 'Vidora Embed'
       },
       {
-        name: 'Flicky',
-        url: 'https://flicky.host/embed/${t}/${id}${se}',
-        quality: 'HD',
-        speed: 'medium',
-        priority: 4,
-        note: 'Flicky Host'
-      },
-      {
         name: 'Smashy Stream',
         url: 'https://player.smashy.stream/${t}/${id}${se}',
         quality: '4K',
@@ -1945,7 +1975,13 @@
       const timer = setTimeout(() => ctrl.abort(), 3500);
       try {
         // Cisco Umbrella / DNS-blocked HTTPS domains fail TLS cert validation and immediately reject fetch()
-        await fetch(testUrl, { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal });
+        await fetch(testUrl, {
+          mode: 'no-cors',
+          cache: 'no-store',
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          signal: ctrl.signal
+        });
         clearTimeout(timer);
         const res = { status: 'ok', ms: Math.max(1, Math.round(performance.now() - started)), checkedAt: Date.now() };
         serverHealthCache[originKey] = res;
@@ -2374,6 +2410,24 @@
       }
     }
 
+    function toggleThirdPartyCookieBlock() {
+      window._blockThirdPartyCookies = !window._blockThirdPartyCookies;
+      const toggle = document.getElementById('cookieShieldToggle');
+      if (toggle) {
+        toggle.classList.toggle('active', window._blockThirdPartyCookies);
+      }
+      if (currentItem) {
+        const isTv = currentItem.media_type === 'tv' || currentItem.first_air_date;
+        const sources = VideoSources.filter(s => !s.type || s.type === (isTv ? 'tv' : 'movie'));
+        const srcObj = sources[currentServer] || sources[0];
+        if (srcObj) {
+          const s = isTv ? DOM.seasonSelect?.value : null;
+          const e = isTv ? DOM.episodeSelect?.value : null;
+          loadVideo(srcObj, currentItem, s, e, true);
+        }
+      }
+    }
+
     function toggleStrictSandbox() {
       window._strictSandbox = !window._strictSandbox;
       const toggle = document.getElementById('strictSandboxToggle');
@@ -2387,7 +2441,7 @@
         if (srcObj) {
           const s = isTv ? DOM.seasonSelect?.value : null;
           const e = isTv ? DOM.episodeSelect?.value : null;
-          loadVideo(srcObj, currentItem, s, e);
+          loadVideo(srcObj, currentItem, s, e, true);
         }
       }
     }
