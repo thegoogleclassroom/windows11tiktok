@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Home, Compass, PlusSquare, MessageSquare, User, Moon, Sun, LogIn, ShieldAlert, X, HelpCircle, Bell, BellOff, Gamepad2, ShieldCheck, Info, Rocket, Sparkles, Check, Copy, Flame, AlertTriangle, Search, Users, UserCheck, Tv, Disc, Zap, RefreshCw, Sliders, Paperclip, MessageCircle, Lock, Eye, EyeOff } from 'lucide-react';
+import { Home, Compass, PlusSquare, MessageSquare, User, Moon, Sun, LogIn, ShieldAlert, X, Bell, BellOff, Gamepad2, ShieldCheck, Info, Rocket, Sparkles, Check, Copy, Flame, AlertTriangle, Search, Users, UserCheck, Tv, Disc, Zap, RefreshCw, Sliders, Paperclip, MessageCircle, Lock, Eye, EyeOff } from 'lucide-react';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { useAppStore } from '../store';
 import { AuthModal } from './AuthModal';
 import { MiniPlayer } from './MiniPlayer';
-import { saveReports, getMessages, getUsers, getSuggestedUsers, getUser, getCachedUserById, getNotifications, markNotificationAsRead, getFAQPosts, subscribeToNotifications, saveGameData, getGameData, subscribeToIncomingCalls, subscribeToMessages, updateUser, updateUserActivity, requestCentralProVerification, updateUserListeningState, subscribeToUserDoc, isQuotaBlocked, subscribeToAppSettings, GlobalAppSettings, isFirebasePartShutDown, FIREBASE_OUTAGE_MESSAGE } from '../lib/db';
+import { saveReports, getMessages, getUsers, getSuggestedUsers, getUser, getCachedUserById, getNotifications, markNotificationAsRead, subscribeToNotifications, saveGameData, getGameData, subscribeToIncomingCalls, subscribeToMessages, updateUser, updateUserActivity, requestCentralProVerification, updateUserListeningState, subscribeToUserDoc, isQuotaBlocked, subscribeToAppSettings, GlobalAppSettings, isFirebasePartShutDown, FIREBASE_OUTAGE_MESSAGE } from '../lib/db';
 import { playNotificationSound, isUserOnline } from '../lib/utils';
 import { TradientInfoModal } from './TradientInfoModal';
 import { HolographicBadge, CentralProBadge } from './UIPolish';
@@ -16,7 +16,6 @@ import { BookmarkBanner } from './BookmarkBanner';
 import { IncomingCallModal } from './IncomingCallModal';
 
 import { VerificationModal } from './VerificationModal';
-import { ForumChooserModal } from './ForumChooserModal';
 import { GlobalMusicBubble } from './GlobalMusicBubble';
 
 export const LiveBroadcastIcon = ({ size = 22, className = '' }: { size?: number; className?: string }) => (
@@ -52,7 +51,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
     setShowQualityModal
   } = useAppStore();
   const [showSupportModal, setShowSupportModal] = useState(false);
-  const [showForumChooser, setShowForumChooser] = useState(false);
   const [showVerificationModal, setShowVerificationModal] = useState(false);
   const [showCentralProModal, setShowCentralProModal] = useState(false);
   const [supportMessage, setSupportMessage] = useState('');
@@ -69,12 +67,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
     staffName: string;
     staffAvatar?: string;
     message: string;
-  } | null>(null);
-  const [forumToast, setForumToast] = useState<{
-    id: string;
-    title: string;
-    authorName: string;
-    authorAvatar?: string;
   } | null>(null);
   const [rewardToast, setRewardToast] = useState<{
     id: string;
@@ -128,7 +120,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
     localStorage.setItem('ct_dnd_enabled', String(next));
     if (next) {
       setMessageToast(null);
-      setForumToast(null);
       setRewardToast(null);
       setIntercomToast(null);
     }
@@ -211,7 +202,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
       if (path.startsWith('/explore')) return 'Explore';
       if (path.startsWith('/live')) return 'Live';
       if (path.startsWith('/messages')) return 'Messages';
-      if (path.startsWith('/forum')) return 'Forum';
       if (path.startsWith('/games-apps')) return 'Games & Apps';
       if (path.startsWith('/dmca')) return 'DMCA Page';
       if (path.startsWith('/admin')) return 'Moderation Panel';
@@ -274,60 +264,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!currentUser) {
-      // Guest online arrival check
-      // Guest online arrival check
-      const checkGuestAnnouncements = async () => {
-        try {
-          const lastCheck = Number(sessionStorage.getItem('ct_guest_forum_checked_at') || '0');
-          if (Date.now() - lastCheck < 10 * 60_000) return;
-          sessionStorage.setItem('ct_guest_forum_checked_at', String(Date.now()));
-          const allPosts = await getFAQPosts();
-          if (allPosts.length > 0) {
-            const latestPost = allPosts.sort((a, b) => b.timestamp - a.timestamp)[0];
-            const isRecent = Date.now() - latestPost.timestamp < 1000 * 60 * 60 * 24;
-            const seenKey = `ct_guest_seen_post_${latestPost.id}`;
-            if (isRecent && !localStorage.getItem(seenKey) && !sessionStorage.getItem(seenKey)) {
-              sessionStorage.setItem(seenKey, 'true');
-              const author = getCachedUserById(latestPost.authorId) || (await getUser(latestPost.authorId));
-              setForumToast({
-                id: latestPost.id,
-                title: latestPost.title,
-                authorName: author?.username || 'Staff Team',
-                authorAvatar: author?.avatarUrl
-              });
-            }
-          }
-        } catch (err) {}
-      };
-      checkGuestAnnouncements();
       return;
     }
 
     const unsubscribe = subscribeToNotifications(currentUser.id, async (allUnreadNotifs) => {
-      // Handle Forum Announcements
-      const pendingForum = allUnreadNotifs.filter(n => n.type === 'forum_announcement' && !n.read);
-      if (pendingForum.length > 0 && !dndRef.current) {
-        const latest = pendingForum.sort((a, b) => b.timestamp - a.timestamp)[0];
-        const sessionKey = `ct_shown_forum_${latest.id}`;
-        if (!sessionStorage.getItem(sessionKey)) {
-          sessionStorage.setItem(sessionKey, 'true');
-          const author = getCachedUserById(latest.fromUserId) || (await getUser(latest.fromUserId));
-          setForumToast({
-            id: latest.id,
-            title: latest.title || 'New Forum Announcement',
-            authorName: author?.username || 'Staff Team',
-            authorAvatar: author?.avatarUrl
-          });
-          playNotificationSound(soundRef.current);
-
-          if ('Notification' in window && Notification.permission === 'granted') {
-            new Notification('📢 GalaxyTok Announcement', {
-              body: latest.title || 'New Forum announcement posted',
-              icon: author?.avatarUrl
-            });
-          }
-        }
-      }
 
       // Handle Tradient Rewards
       const pendingRewards = allUnreadNotifs.filter(n => n.type === 'tradient_reward' && !n.read);
@@ -701,7 +641,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { icon: Compass, label: 'Explore', path: '/explore' },
     { icon: MessageSquare, label: 'Messages', path: '/messages' },
     { icon: User, label: 'Profile', path: currentUser ? `/profile/${currentUser.handle}` : '#' },
-    { icon: HelpCircle, label: 'Forum', path: '/forum' },
     { icon: Gamepad2, label: 'Games & Apps', path: '/games-apps' },
   ];
 
@@ -713,11 +652,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
     if (path === '#' || (['/messages', '/upload'].includes(path) && !currentUser)) {
       e.preventDefault();
       setShowAuthModal(true);
-      return;
-    }
-    if (path === '/forum') {
-      e.preventDefault();
-      setShowForumChooser(true);
       return;
     }
   };
@@ -928,7 +862,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             {/* Primary Navigation (TikTok Style) */}
             <nav className="space-y-1 pb-3 border-b border-zinc-200/80 dark:border-zinc-800/80">
               {navItems.map((item) => {
-                const isActive = location.pathname === item.path || (item.path === '/forum' && location.pathname.startsWith('/forum'));
+                const isActive = location.pathname === item.path;
                 const isMessages = item.label === 'Messages';
                 return (
                   <Link 
@@ -1096,51 +1030,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       <MiniPlayer />
 
-      {/* Forum Announcement Toast (Triggered immediately when user comes online) */}
-      {forumToast && (
-        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[1000] w-[94%] max-w-md bg-[#1e1f22] text-white border border-[#5865F2] rounded-2xl p-4 shadow-[0_20px_50px_rgba(0,0,0,0.5)] animate-in slide-in-from-top-10 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-[#5865F2] flex items-center justify-center shrink-0 text-white font-bold text-2xl shadow-lg animate-pulse">
-            📢
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] font-black text-[#5865F2] uppercase tracking-[0.2em]">Announcement</span>
-              <span className="text-[10px] text-zinc-400 truncate font-bold">@{forumToast.authorName}</span>
-            </div>
-            <p className="text-sm font-black truncate text-white mt-0.5">{forumToast.title}</p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={async () => {
-                if (currentUser && forumToast.id.startsWith('notif_')) {
-                  await markNotificationAsRead(forumToast.id);
-                } else {
-                  localStorage.setItem(`seen_guest_forum_${forumToast.id}`, 'true');
-                }
-                setForumToast(null);
-                navigate('/forum/updates');
-              }}
-              className="px-4 py-2 bg-[#5865F2] hover:bg-[#4752C4] text-white text-[11px] font-black rounded-xl transition-all shadow-lg active:scale-95"
-            >
-              View
-            </button>
-            <button
-              onClick={async () => {
-                if (currentUser && forumToast.id.startsWith('notif_')) {
-                  await markNotificationAsRead(forumToast.id);
-                } else {
-                  localStorage.setItem(`seen_guest_forum_${forumToast.id}`, 'true');
-                }
-                setForumToast(null);
-              }}
-              className="p-2 text-zinc-500 hover:text-white rounded-xl hover:bg-white/5 transition-colors"
-            >
-              <X size={18} />
-            </button>
-          </div>
-        </div>
-      )}
-
       {messageToast && (
         <button 
           onClick={() => { navigate(`/messages/${messageToast.handle}`); setMessageToast(null); }} 
@@ -1267,10 +1156,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
               </div>
             </div>
           </Link>
-          <Link to="/forum" onClick={(e) => handleNavClick(e, '/forum')} className="p-2.5 relative">
-            <HelpCircle size={26} className={location.pathname.startsWith('/forum') ? 'text-purple-500 fill-current drop-shadow-[0_0_8px_rgba(168,85,247,0.55)]' : 'text-zinc-500'} />
-            {location.pathname.startsWith('/forum') && <motion.div layoutId="mob-nav" className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-purple-500 rounded-full" />}
-          </Link>
           <Link to="/messages" onClick={(e) => handleNavClick(e, '/messages')} className="p-2.5 relative">
             <MessageSquare size={26} className={location.pathname === '/messages' ? 'text-purple-500 fill-current drop-shadow-[0_0_8px_rgba(168,85,247,0.55)]' : 'text-zinc-500'} />
             {unreadCount > 0 && (
@@ -1292,11 +1177,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
       )}
       
       {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
-      
-      <ForumChooserModal 
-        isOpen={showForumChooser} 
-        onClose={() => setShowForumChooser(false)} 
-      />
       
       {showVerificationModal && currentUser && (
         <VerificationModal 

@@ -21,9 +21,6 @@ import { MiniPlayer } from './components/MiniPlayer';
 import { GlobalStoryViewer } from './components/StoriesBar';
 import { CallOverlay } from './components/CallOverlay';
 import { Admin } from './pages/Admin';
-import { Forum } from './pages/Forum';
-import { UpdatesAnnouncements } from './pages/UpdatesAnnouncements';
-import { SneakPeeks } from './pages/SneakPeeks';
 import { GamesApps, DMCAPage } from './pages/GamesApps';
 
 import { BookmarkBanner } from './components/BookmarkBanner';
@@ -207,12 +204,12 @@ export default function App() {
               <Route path="/messages/:handle" element={<Chat />} />
               <Route path="/messages/group/:groupId" element={<Chat />} />
               <Route path="/messages/intercom/:reportId" element={<Chat />} />
-              <Route path="/forum" element={<Forum />} />
-              <Route path="/forum/updates" element={<UpdatesAnnouncements />} />
-              <Route path="/forum/announcements" element={<UpdatesAnnouncements />} />
-              <Route path="/forum/sneak-peeks" element={<SneakPeeks />} />
-              <Route path="/forum/sneak-peaks" element={<SneakPeeks />} />
-              <Route path="/sneak-peeks" element={<SneakPeeks />} />
+              <Route path="/forum" element={<Navigate to="/" replace />} />
+              <Route path="/forum/updates" element={<Navigate to="/" replace />} />
+              <Route path="/forum/announcements" element={<Navigate to="/" replace />} />
+              <Route path="/forum/sneak-peeks" element={<Navigate to="/" replace />} />
+              <Route path="/forum/sneak-peaks" element={<Navigate to="/" replace />} />
+              <Route path="/sneak-peeks" element={<Navigate to="/" replace />} />
               <Route path="/games-apps" element={<GamesApps />} />
               <Route path="/dmca" element={<DMCAPage />} />
               <Route path="/admin" element={<Admin />} />

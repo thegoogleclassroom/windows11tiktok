@@ -13,7 +13,7 @@ import { isFriend, playNotificationSound, formatJoinDate, formatLastActive, isUs
 import { compressImage } from '../lib/imageUtils';
 import { 
   Settings, Play, Edit3, Grid, Heart, X, Upload, Bookmark, Flag, 
-  Hammer, Wrench, Check, Trash2, HelpCircle, Users, Lock, Image as ImageIcon, LogOut,
+  Hammer, Wrench, Check, Trash2, Users, Lock, Image as ImageIcon, LogOut,
   AlertTriangle, Send, ShieldCheck, Trophy, Phone, Video as VideoIcon, Eye, EyeOff, Key, User as UserIcon, Sparkles, FileX,
   Disc, Music, Headphones, Bell, BellOff, Volume2, Calendar, Clock
 } from 'lucide-react';
@@ -606,12 +606,6 @@ export function Profile() {
               <AlertTriangle size={18} /> Removed
             </button>
           )}
-          <button 
-            onClick={() => navigate('/forum')}
-            className="flex-1 py-4 font-semibold flex items-center justify-center gap-2 text-zinc-500 hover:text-[#5865F2] transition-colors"
-          >
-            <HelpCircle size={18} /> Forum
-          </button>
         </div>
         
         {/* Tab Content Grid */}
@@ -1091,7 +1085,7 @@ function ThemePreviewModal({ user, onClose }: { user: User, onClose: () => void 
                 <p className="font-bold text-zinc-900 dark:text-white">How to get Tradient or Verified:</p>
                 <p>• Help keep our community safe by reporting bugs & malicious content.</p>
                 <p>• Apply for verification through the "Be Verified" button on your profile.</p>
-                <p>• Maintain an active and trusted track record in our forums!</p>
+                <p>• Maintain an active and trusted track record in our community &amp; Discord!</p>
               </div>
               <button 
                 onClick={() => setShowLockInfo(false)}
@@ -1450,7 +1444,7 @@ function EditProfileModal({ user, onClose }: { user: User, onClose: () => void }
                       <p className="font-bold text-zinc-900 dark:text-white">How to get Tradient or Verified:</p>
                       <p>• Help keep our community safe by reporting bugs & malicious content.</p>
                       <p>• Apply for verification through the "Be Verified" button on your profile.</p>
-                      <p>• Maintain an active and trusted track record in our forums!</p>
+                      <p>• Maintain an active and trusted track record in our community &amp; Discord!</p>
                     </div>
                     <button 
                       onClick={() => setShowLockInfo(false)}

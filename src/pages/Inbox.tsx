@@ -613,7 +613,8 @@ export function Inbox({ initialTab }: { initialTab?: InboxTab } = {}) {
                       ) : n.type === 'forum_announcement' ? (
                         <>
                           <span className="font-bold text-[#5865F2]">📢 Forum Announcement:</span>{' '}
-                          <Link to="/forum/updates" className="font-semibold hover:underline">{n.title || n.message}</Link>
+                          <span className="font-semibold">{n.title || n.message}</span>{' '}
+                          <span className="text-xs text-zinc-400">(Forums moved to Discord)</span>
                         </>
                       ) : n.type === 'tradient_reward' ? (
                         <>

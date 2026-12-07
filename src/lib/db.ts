@@ -1933,7 +1933,11 @@ export const subscribeToNotifications = (userId: string, callback: (notification
   });
 };
 
+// Forums have moved to Discord to save Firebase quota. Flip to true when restoring Forums.
+export const FORUMS_ENABLED = false;
+
 export const announceForumPostToEveryone = async (post: FAQPost, author: User) => {
+  if (!FORUMS_ENABLED) return;
   try {
     const allUsers = await getUsers();
     const newNotifs: AppNotification[] = allUsers.map(user => ({
@@ -2240,12 +2244,17 @@ export const deleteStoryFromDB = async (storyId: string) => {
   }
 };
 
-export const getFAQCategories = () => fetchCollection<FAQCategory>('faq_categories');
-export const saveFAQCategories = (cats: FAQCategory[]) => saveCollection('faq_categories', cats);
+export const getFAQCategories = (): Promise<FAQCategory[]> =>
+  FORUMS_ENABLED ? fetchCollection<FAQCategory>('faq_categories') : Promise.resolve([]);
+export const saveFAQCategories = (cats: FAQCategory[]) =>
+  FORUMS_ENABLED ? saveCollection('faq_categories', cats) : Promise.resolve();
 
-export const getFAQPosts = () => fetchCollection<FAQPost>('faq_posts');
-export const saveFAQPosts = (posts: FAQPost[]) => saveCollection('faq_posts', posts);
+export const getFAQPosts = (): Promise<FAQPost[]> =>
+  FORUMS_ENABLED ? fetchCollection<FAQPost>('faq_posts') : Promise.resolve([]);
+export const saveFAQPosts = (posts: FAQPost[]) =>
+  FORUMS_ENABLED ? saveCollection('faq_posts', posts) : Promise.resolve();
 export const deleteFAQPostFromDB = async (postId: string) => {
+  if (!FORUMS_ENABLED) return;
   try {
     const docRef = doc(db, 'faq_posts', postId);
     await deleteDoc(docRef);
@@ -2254,9 +2263,12 @@ export const deleteFAQPostFromDB = async (postId: string) => {
   }
 };
 
-export const getForumEditRequests = () => fetchCollection<ForumEditRequest>('forum_edit_requests');
-export const saveForumEditRequests = (reqs: ForumEditRequest[]) => saveCollection('forum_edit_requests', reqs);
+export const getForumEditRequests = (): Promise<ForumEditRequest[]> =>
+  FORUMS_ENABLED ? fetchCollection<ForumEditRequest>('forum_edit_requests') : Promise.resolve([]);
+export const saveForumEditRequests = (reqs: ForumEditRequest[]) =>
+  FORUMS_ENABLED ? saveCollection('forum_edit_requests', reqs) : Promise.resolve();
 export const deleteForumEditRequestFromDB = async (reqId: string) => {
+  if (!FORUMS_ENABLED) return;
   try {
     const docRef = doc(db, 'forum_edit_requests', reqId);
     await deleteDoc(docRef);
@@ -2487,9 +2499,11 @@ export const declineCentralProPayment = async (requestId: string, adminUser: Use
   }
 };
 
-export const getSneakPeeks = () => fetchCollection<SneakPeek>('sneak_peeks');
+export const getSneakPeeks = (): Promise<SneakPeek[]> =>
+  FORUMS_ENABLED ? fetchCollection<SneakPeek>('sneak_peeks') : Promise.resolve([]);
 
 export const saveSneakPeek = async (peek: SneakPeek) => {
+  if (!FORUMS_ENABLED) return;
   try {
     const cleaned = deepClean(peek);
     const docRef = doc(db, 'sneak_peeks', peek.id);
@@ -2500,11 +2514,12 @@ export const saveSneakPeek = async (peek: SneakPeek) => {
 };
 
 export const saveSneakPeeks = async (peeks: SneakPeek[]) => {
-  if (peeks.length === 0) return;
+  if (!FORUMS_ENABLED || peeks.length === 0) return;
   await saveCollection('sneak_peeks', peeks);
 };
 
 export const deleteSneakPeekFromDB = async (peekId: string) => {
+  if (!FORUMS_ENABLED) return;
   try {
     const docRef = doc(db, 'sneak_peeks', peekId);
     await deleteDoc(docRef);
@@ -2514,6 +2529,10 @@ export const deleteSneakPeekFromDB = async (peekId: string) => {
   }
 };
 export const subscribeToSneakPeeks = (callback: (peeks: SneakPeek[]) => void) => {
+  if (!FORUMS_ENABLED) {
+    callback([]);
+    return () => {};
+  }
   return onSnapshot(collection(db, 'sneak_peeks'), (snapshot) => {
     callback(snapshot.docs.map(doc => doc.data() as SneakPeek));
   }, (err) => {
@@ -2580,12 +2599,6 @@ export const FIREBASE_FEATURE_PARTS: Array<{
     label: 'Profiles, Edits & Following',
     pathHint: '/profile/:handle',
     description: 'Blocks following/unfollowing users, editing profiles, and submitting appeals.'
-  },
-  {
-    key: 'forums_announcements',
-    label: 'Forums, Updates & Sneak Peeks',
-    pathHint: '/forum, /forum/updates & /forum/sneak-peeks',
-    description: 'Blocks creating posts, commenting, and reacting across forums.'
   },
   {
     key: 'support_reports',
