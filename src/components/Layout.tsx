@@ -96,6 +96,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
       return '';
     }
   });
+  const [showUpdateLogModal, setShowUpdateLogModal] = useState(false);
+  const [updateLogSessionDismissed, setUpdateLogSessionDismissed] = useState(false);
   const dndRef = useRef(dndEnabled);
   const soundRef = useRef<string>(currentUser?.notificationSound || localStorage.getItem('ct_notif_sound') || 'chime');
 
@@ -670,6 +672,23 @@ export function Layout({ children }: { children: React.ReactNode }) {
     (shutdownMode === 'invited' || shutdownMode === 'full') &&
     !isInvitedUnlocked &&
     !isOwnerAdminBypass;
+
+  useEffect(() => {
+    if (isIntro || showSiteShutdown || isGameActive || updateLogSessionDismissed) {
+      return;
+    }
+    try {
+      const hiddenDate = localStorage.getItem(UPDATE_LOG_STORAGE_KEY);
+      if (hiddenDate === getLocalUpdateDayKey()) {
+        return;
+      }
+    } catch {}
+
+    const timer = setTimeout(() => {
+      setShowUpdateLogModal(true);
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [isIntro, showSiteShutdown, isGameActive, updateLogSessionDismissed]);
 
   if (showSiteShutdown) {
     return (
@@ -1316,6 +1335,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <GlobalMusicBubble />
       <IframeDomainNotice />
       <CentralProModal isOpen={showCentralProModal} onClose={() => setShowCentralProModal(false)} />
+      <SiteUpdateLogModal
+        isOpen={showUpdateLogModal && !isIntro && !showSiteShutdown && !isGameActive}
+        onContinue={(hideForToday) => {
+          if (hideForToday) {
+            try {
+              localStorage.setItem(UPDATE_LOG_STORAGE_KEY, getLocalUpdateDayKey());
+            } catch {}
+          }
+          setUpdateLogSessionDismissed(true);
+          setShowUpdateLogModal(false);
+        }}
+      />
       {!isIntro && showQualityModal && (
         <QualityComparisonModal
           currentMode={qualityMode}
@@ -2656,5 +2687,188 @@ function SiteShutdownOverlay({
         )}
       </div>
     </div>
+  );
+}
+
+const UPDATE_LOG_STORAGE_KEY = 'galaxytok_update_log_hidden_date';
+
+function getLocalUpdateDayKey(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+const SITE_UPDATE_HISTORY: { version: string; tag: string; highlights: string[] }[] = [
+  {
+    version: 'Update V3.1',
+    tag: 'Latest',
+    highlights: [
+      "Added 6 new playable games: Flappy Dunk, Flip Master, Minecraft: Story Mode, RE:RUN, Tattletail, and That's Not My Neighbor.",
+      'Moved the New!! badge and yellow spotlight onto the latest game additions.',
+      'Launched this animated Update Log modal with daily hide support.',
+    ],
+  },
+  {
+    version: 'Update V3.0',
+    tag: 'GalaxyTok V3',
+    highlights: [
+      'Rebranded to GalaxyTok V3 with the cosmic infinity UI, intro animation, and bookmark banner.',
+      'Moved Community Forums and #site-updates to Discord to keep Firebase fast, with read-quota protection and feed/story limits.',
+      'Added Galaxy Movies Wi-Fi scanner (Auto-Find Working & Scan Wi-Fi), miniplayer hover controls, VixSrc movie referrer fix, TV/Anime server prioritization, and fixed Minecraft WASD input focus.',
+    ],
+  },
+  {
+    version: 'Update V2.0',
+    tag: 'Live & Pro',
+    highlights: [
+      'Added real-time Voice & Video Calls, incoming call overlays, and Do Not Disturb (DND).',
+      'Added Wiggy Physics (High Quality vs Low Quality modes), Dark/Light themes, and GalaxyPro profiles with custom banners and fonts.',
+      'Upgraded Moderation Panel with transparent ban/unban reasons, appeals, report intercoms, and scheduled announcements.',
+    ],
+  },
+  {
+    version: 'Update V1.0',
+    tag: 'Full Launch',
+    highlights: [
+      'Launched For You & Explore feeds, Mutual Friends privacy (Everyone, Friends Only, Only You), and DMs / Group Chats.',
+      'Opened The Playground (Games & Apps) with Theater/Fullscreen mode, trailer hover previews, likes, and live play counts.',
+      'Released Galaxy Movies with multi-server streaming, PiP miniplayer, and Galaxy Music with Listen Along sync.',
+    ],
+  },
+  {
+    version: 'Update V0.9 BETA',
+    tag: 'Foundation',
+    highlights: [
+      'Added "Be Verified" flow with School ID verification and Holographic Badges across profiles and chat.',
+      'Upgraded Upload Studio with Music Library, Animated Text layers (Float, Glitch, Pop), and 24-Hour Stories.',
+      'Added Suggest Game/App and live camera recording improvements.',
+    ],
+  },
+];
+
+function SiteUpdateLogModal({
+  isOpen,
+  onContinue,
+}: {
+  isOpen: boolean;
+  onContinue: (hideForToday: boolean) => void;
+}) {
+  const [hideForToday, setHideForToday] = useState(true);
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="site-update-log-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.25 }}
+          className="fixed inset-0 z-[2600] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+        >
+          <motion.div
+            key="site-update-log-card"
+            initial={{ opacity: 0, scale: 0.84, y: 28, filter: 'blur(8px)' }}
+            animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, scale: 0.9, y: 18, filter: 'blur(6px)' }}
+            transition={{ type: 'spring', stiffness: 270, damping: 23 }}
+            className="relative w-full max-w-xl rounded-3xl bg-[#0e0b1a] border border-purple-500/35 shadow-[0_24px_80px_rgba(139,92,246,0.35)] text-zinc-100 overflow-hidden flex flex-col max-h-[88vh]"
+          >
+            {/* Subtle Cosmic Header Glow */}
+            <div className="pointer-events-none absolute -top-24 -right-24 w-60 h-60 rounded-full bg-fuchsia-600/20 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 -left-24 w-60 h-60 rounded-full bg-cyan-500/15 blur-3xl" />
+
+            {/* Modal Header */}
+            <div className="relative z-10 px-6 pt-6 pb-4 border-b border-white/10 flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-violet-600 via-fuchsia-500 to-cyan-400 flex items-center justify-center text-white shadow-lg shadow-purple-500/30 shrink-0">
+                <Sparkles size={22} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-lg sm:text-xl font-black tracking-tight text-white">
+                    GalaxyTok Update Log
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-md bg-amber-400 text-zinc-950 font-black text-[10px] uppercase tracking-wider">
+                    V3.1
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  Every major update shipped from V0.9 BETA to today
+                </p>
+              </div>
+            </div>
+
+            {/* Scrollable Changelog Bullet List */}
+            <div className="relative z-10 flex-1 overflow-y-auto px-6 py-4 space-y-3.5">
+              {SITE_UPDATE_HISTORY.map((entry, idx) => (
+                <motion.div
+                  key={entry.version}
+                  initial={{ opacity: 0, x: -12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.25, delay: 0.06 + idx * 0.05 }}
+                  className={`rounded-2xl border p-4 ${
+                    idx === 0
+                      ? 'bg-gradient-to-br from-violet-500/15 via-fuchsia-500/10 to-cyan-500/10 border-amber-400/40'
+                      : 'bg-white/[0.03] border-white/10'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="text-sm font-extrabold text-white tracking-tight">
+                      • {entry.version}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider ${
+                        idx === 0
+                          ? 'bg-amber-400 text-zinc-950'
+                          : 'bg-white/10 text-zinc-300'
+                      }`}
+                    >
+                      {entry.tag}
+                    </span>
+                  </div>
+                  <ul className="space-y-1.5 pl-4 text-xs text-zinc-300 leading-relaxed list-disc marker:text-fuchsia-400">
+                    {entry.highlights.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </motion.div>
+              ))}
+            </div>
+
+            {/* Bottom Small Title + Small Letter & Continue Button */}
+            <div className="relative z-10 px-6 pb-5 pt-4 border-t border-white/10 bg-black/30 space-y-3.5">
+              <div className="rounded-xl bg-white/[0.04] border border-white/10 px-3.5 py-2.5">
+                <p className="text-[11px] font-bold text-purple-300 tracking-wide">
+                  A quick note from the GalaxyTok team
+                </p>
+                <p className="text-[11px] text-zinc-400 leading-relaxed mt-0.5">
+                  Thanks for playing, watching, and hanging out on GalaxyTok V3! Since our forums moved to our Discord server to keep things fast, hop in anytime for #site-updates, bug reports, and new game or movie requests.
+                </p>
+              </div>
+
+              <label className="flex items-center gap-2.5 text-xs text-zinc-300 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={hideForToday}
+                  onChange={(e) => setHideForToday(e.target.checked)}
+                  className="w-4 h-4 rounded accent-fuchsia-500 cursor-pointer"
+                />
+                <span>Hide this update log for the entire day</span>
+              </label>
+
+              <button
+                type="button"
+                onClick={() => onContinue(hideForToday)}
+                className="w-full py-3.5 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 hover:brightness-110 text-white font-black text-xs uppercase tracking-widest shadow-lg shadow-purple-600/30 transition-all active:scale-[0.98] cursor-pointer"
+              >
+                Continue
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
