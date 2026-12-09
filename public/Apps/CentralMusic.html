@@ -148,6 +148,38 @@
 
         body.lyric-mode #art-zone { width: 120px; height: 120px; margin-bottom: 20px; border-radius: 1.5rem; }
         body.lyric-mode .track-meta h1 { font-size: 1.4rem; }
+
+        .sidebar-tabs {
+            display: flex; gap: 6px; padding: 12px 20px 0;
+        }
+        .sidebar-tab-btn {
+            flex: 1; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--glass-border);
+            background: rgba(255,255,255,0.03); color: var(--text-dim); font-weight: 700;
+            font-size: 0.8rem; cursor: pointer; font-family: inherit; transition: all 0.2s;
+        }
+        .sidebar-tab-btn.active {
+            background: rgba(192, 132, 252, 0.18); color: #fff; border-color: var(--accent);
+        }
+        #playlists-panel {
+            flex: 1; overflow-y: auto; padding: 16px 20px; display: none; flex-direction: column; gap: 12px;
+        }
+        .pl-create-row { display: flex; gap: 8px; }
+        .pl-input {
+            flex: 1; min-width: 0; background: rgba(255,255,255,0.05); border: 1px solid var(--glass-border);
+            border-radius: 10px; padding: 9px 12px; color: #fff; font-size: 0.8rem; outline: none; font-family: inherit;
+        }
+        .pl-input:focus { border-color: var(--accent); }
+        .pl-btn-sm {
+            padding: 7px 11px; border-radius: 9px; border: 1px solid var(--glass-border);
+            background: rgba(255,255,255,0.06); color: #fff; font-size: 0.72rem; font-weight: 700;
+            cursor: pointer; font-family: inherit; transition: 0.2s; white-space: nowrap;
+        }
+        .pl-btn-sm:hover { background: rgba(192, 132, 252, 0.24); border-color: var(--accent); }
+        .pl-btn-sm.primary { background: var(--brand-gradient); border-color: transparent; }
+        .pl-card {
+            background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border);
+            border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+        }
     </style>
 </head>
 <body>
@@ -160,7 +192,19 @@
             <h2>Galaxy <span style="color:#ffffff">Music</span></h2>
             <p style="font-size: 0.7rem; color: var(--accent); margin: 6px 0 0; font-weight: 700; letter-spacing: 1px;">GALAXYTOK AUDIO SYSTEM</p>
         </div>
+        <div class="sidebar-tabs">
+            <button id="side-tab-queue" class="sidebar-tab-btn active" onclick="switchSidebarTab('queue')">Queue</button>
+            <button id="side-tab-playlists" class="sidebar-tab-btn" onclick="switchSidebarTab('playlists')">Playlists (<span id="pl-count-badge">0</span>)</button>
+        </div>
         <div id="queue-list"></div>
+        <div id="playlists-panel">
+            <div class="pl-create-row">
+                <input id="new-playlist-name" class="pl-input" type="text" placeholder="New playlist name..." onkeypress="if(event.key==='Enter') createPlaylist()" />
+                <button class="pl-btn-sm primary" onclick="createPlaylist()">+ Create</button>
+            </div>
+            <button class="pl-btn-sm" style="width:100%;" onclick="saveQueueAsPlaylist()">Save Current Queue as Playlist</button>
+            <div id="playlist-cards" style="display:flex; flex-direction:column; gap:10px;"></div>
+        </div>
         <div style="padding: 25px;">
             <button class="btn-add" style="width:100%;" onclick="showOverlay('search-overlay')">+ Discover Tracks & Albums</button>
         </div>
@@ -566,6 +610,11 @@
                 try {
                     const cmd = JSON.parse(e.newValue);
                     if (cmd.action === 'togglePlay') togglePlay();
+                    if (cmd.action === 'pause') {
+                        audio.pause();
+                        document.getElementById('play-btn').innerText = '▶';
+                        broadcastState();
+                    }
                     if (cmd.action === 'next') changeTrack(1);
                     if (cmd.action === 'prev') changeTrack(-1);
                     if (cmd.action === 'seek') audio.currentTime = cmd.time;
@@ -647,6 +696,145 @@
                         <div style="font-weight:700; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-size:0.9rem;">${t.title || t.trackName}</div>
                         <div style="font-size:0.75rem; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${t.artist || t.artistName}</div>
                     </div>
+                    <button class="pl-btn-sm" style="margin-left:8px; padding:4px 8px;" title="Remove from queue" onclick="event.stopPropagation(); removeFromQueue(${i})">×</button>
+                </div>
+            `).join('');
+        }
+
+        const PLAYLISTS_STORAGE_KEY = 't9_playlists_v1';
+        let playlists = [];
+        try {
+            const rawPl = JSON.parse(localStorage.getItem(PLAYLISTS_STORAGE_KEY) || '[]');
+            if (Array.isArray(rawPl)) playlists = rawPl;
+        } catch {}
+
+        function savePlaylists() {
+            try { localStorage.setItem(PLAYLISTS_STORAGE_KEY, JSON.stringify(playlists)); } catch {}
+            renderPlaylists();
+        }
+
+        function switchSidebarTab(tab) {
+            const isQueue = tab === 'queue';
+            document.getElementById('queue-list').style.display = isQueue ? 'block' : 'none';
+            document.getElementById('playlists-panel').style.display = isQueue ? 'none' : 'flex';
+            document.getElementById('side-tab-queue').classList.toggle('active', isQueue);
+            document.getElementById('side-tab-playlists').classList.toggle('active', !isQueue);
+        }
+
+        function removeFromQueue(idx) {
+            queue.splice(idx, 1);
+            if (currentIndex === idx) {
+                currentIndex = Math.min(currentIndex, queue.length - 1);
+            } else if (currentIndex > idx) {
+                currentIndex -= 1;
+            }
+            save();
+        }
+
+        function createPlaylist() {
+            const input = document.getElementById('new-playlist-name');
+            const name = (input?.value || '').trim();
+            if (!name) return;
+            const initialTracks = currentTrackData ? [{
+                title: currentTrackData.song || currentTrackData.title,
+                artist: currentTrackData.artist || 'Unknown Artist',
+                artwork: currentTrackData.artwork || '',
+                streamUrl: audio.src || currentTrackData.streamUrl || ''
+            }] : [];
+            playlists.unshift({ id: 'pl_' + Date.now(), name, tracks: initialTracks });
+            if (input) input.value = '';
+            savePlaylists();
+        }
+
+        function saveQueueAsPlaylist() {
+            if (!queue.length) return;
+            const count = playlists.length + 1;
+            playlists.unshift({
+                id: 'pl_' + Date.now(),
+                name: `Mix #${count} (${queue.length} tracks)`,
+                tracks: queue.map(t => ({
+                    title: t.title || t.trackName,
+                    artist: t.artist || t.artistName || 'Unknown Artist',
+                    artwork: t.artwork || t.artworkUrl100 || '',
+                    streamUrl: t.streamUrl || t.url || '',
+                    url: t.url || t.streamUrl || ''
+                }))
+            });
+            savePlaylists();
+        }
+
+        function addCurrentTrackToPlaylist(plId) {
+            if (!currentTrackData) return;
+            const pl = playlists.find(p => p.id === plId);
+            if (!pl) return;
+            const entry = {
+                title: currentTrackData.song || currentTrackData.title,
+                artist: currentTrackData.artist || 'Unknown Artist',
+                artwork: currentTrackData.artwork || '',
+                streamUrl: audio.src || currentTrackData.streamUrl || ''
+            };
+            if (!pl.tracks.some(t => t.title === entry.title && t.artist === entry.artist)) {
+                pl.tracks.push(entry);
+                savePlaylists();
+            }
+        }
+
+        function playPlaylist(plId) {
+            const pl = playlists.find(p => p.id === plId);
+            if (!pl || !pl.tracks.length) return;
+            queue = pl.tracks.map(t => ({ ...t }));
+            save();
+            playTrack(0);
+            switchSidebarTab('queue');
+        }
+
+        function deletePlaylist(plId) {
+            playlists = playlists.filter(p => p.id !== plId);
+            savePlaylists();
+        }
+
+        function removeTrackFromPlaylist(plId, trackIdx) {
+            const pl = playlists.find(p => p.id === plId);
+            if (!pl) return;
+            pl.tracks.splice(trackIdx, 1);
+            savePlaylists();
+        }
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
+        }
+
+        function renderPlaylists() {
+            const badge = document.getElementById('pl-count-badge');
+            if (badge) badge.textContent = String(playlists.length);
+            const container = document.getElementById('playlist-cards');
+            if (!container) return;
+            if (!playlists.length) {
+                container.innerHTML = `<div style="padding:20px; text-align:center; color:var(--text-dim); font-size:0.8rem; border:1px dashed var(--glass-border); border-radius:12px;">Create a playlist above or save your current queue to get started.</div>`;
+                return;
+            }
+            container.innerHTML = playlists.map(pl => `
+                <div class="pl-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <div style="min-width:0;">
+                            <div style="font-weight:800; font-size:0.88rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(pl.name)}</div>
+                            <div style="font-size:0.72rem; color:var(--text-dim);">${pl.tracks.length} track${pl.tracks.length === 1 ? '' : 's'}</div>
+                        </div>
+                        <div style="display:flex; gap:6px; shrink:0;">
+                            <button class="pl-btn-sm primary" onclick="playPlaylist('${pl.id}')" ${pl.tracks.length === 0 ? 'disabled style="opacity:0.45"' : ''}>▶ Play</button>
+                            <button class="pl-btn-sm" onclick="addCurrentTrackToPlaylist('${pl.id}')" title="Add currently playing track">+ Track</button>
+                            <button class="pl-btn-sm" onclick="deletePlaylist('${pl.id}')" title="Delete playlist">🗑</button>
+                        </div>
+                    </div>
+                    ${pl.tracks.length ? `<div style="display:flex; flex-direction:column; gap:4px; border-top:1px solid var(--glass-border); padding-top:8px;">
+                        ${pl.tracks.slice(0, 5).map((t, idx) => `
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:0.75rem;">
+                                <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#e4e4e7;">${escapeHtml(t.title)} — <span style="color:var(--text-dim);">${escapeHtml(t.artist)}</span></span>
+                                <button class="pl-btn-sm" style="padding:2px 6px;" onclick="removeTrackFromPlaylist('${pl.id}', ${idx})">×</button>
+                            </div>
+                        `).join('')}
+                        ${pl.tracks.length > 5 ? `<div style="font-size:0.7rem; color:var(--text-dim);">+${pl.tracks.length - 5} more tracks</div>` : ''}
+                    </div>` : ''}
                 </div>
             `).join('');
         }
@@ -654,6 +842,7 @@
         document.getElementById('seek-bar').oninput = (e) => audio.currentTime = e.target.value;
         audio.onended = () => changeTrack(1);
         updateQueueUI();
+        renderPlaylists();
 
         try {
             const initialTarget = localStorage.getItem('aura_listen_along_target');

@@ -445,3 +445,36 @@ html.low-quality .wiggy-btn:active {
   opacity: 1 !important;
   transform: translateY(0) !important;
 }
+
+/* ======================================================
+   AUDIO EQUALIZER VISUALIZER BARS (GlobalMusicBubble)
+   ====================================================== */
+
+@keyframes gt-eq-bounce {
+  0%, 100% {
+    transform: scaleY(0.28);
+  }
+  45% {
+    transform: scaleY(1);
+  }
+  70% {
+    transform: scaleY(0.52);
+  }
+}
+
+.gt-eq-bar {
+  transform-origin: bottom center;
+  animation: gt-eq-bounce 0.85s ease-in-out infinite;
+  will-change: transform;
+}
+
+.gt-eq-bar-paused {
+  animation: none !important;
+  transform: scaleY(0.25);
+}
+
+html.low-quality .gt-eq-bar {
+  animation: none !important;
+  transform: scaleY(0.65);
+}
+

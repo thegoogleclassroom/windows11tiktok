@@ -17,11 +17,13 @@ import { Message, User, GroupChat, UserStatus, WatchParty, Report } from '../typ
 import { 
   ArrowLeft, Send, Phone, PhoneOff, Paperclip, Camera, X, Loader2, 
   Mic, MicOff, Volume2, VolumeX, Square, Trash2, CheckCheck, Users, Info, Tv,
-  ShieldCheck, UserPlus, UserMinus, Shield, Reply, SmilePlus, ShieldAlert, Lock, Unlock, Image as ImageIcon
+  ShieldCheck, UserPlus, UserMinus, Shield, Reply, SmilePlus, ShieldAlert, Lock, Unlock, Image as ImageIcon,
+  Gamepad2, Play, Search
 } from 'lucide-react';
 import { HolographicBadge } from '../components/UIPolish';
 import { CameraDeviceSelector } from '../components/CameraDeviceSelector';
 import { compressImage } from '../lib/imageUtils';
+import { GAMES, APPS } from '../data/games';
 
 const QUICK_REACTIONS = ['❤️', '😂', '👍', '🔥', '😮', '😢'];
 const VOICE_ICE_SERVERS: RTCConfiguration = {
@@ -97,6 +99,9 @@ export function Chat() {
   const [chatErrorToast, setChatErrorToast] = useState<string | null>(null);
   const [appSettings, setAppSettings] = useState<GlobalAppSettings | null>(null);
   const [localOutageMessages, setLocalOutageMessages] = useState<Array<{ id: string; timestamp: number }>>([]);
+  const [showGameInvitePicker, setShowGameInvitePicker] = useState(false);
+  const [inviteSearchQuery, setInviteSearchQuery] = useState('');
+  const [inviteFilterTab, setInviteFilterTab] = useState<'all' | 'games' | 'apps'>('all');
   
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
@@ -578,8 +583,15 @@ export function Chat() {
   const isIntercomClosed = Boolean(intercomReport && intercomReport.intercomStatus === 'closed');
   const isIntercomMutedBlocked = Boolean(intercomReport && intercomReport.intercomMuted && !isStaffUser);
 
-  const sendMessage = async (content: string, imageUrl?: string, videoUrl?: string, audioUrl?: string, isSystem = false) => {
-    if ((!content.trim() && !imageUrl && !videoUrl && !audioUrl) || !currentUser) return;
+  const sendMessage = async (
+    content: string,
+    imageUrl?: string,
+    videoUrl?: string,
+    audioUrl?: string,
+    isSystem = false,
+    gameInvite?: Message['gameInvite']
+  ) => {
+    if ((!content.trim() && !imageUrl && !videoUrl && !audioUrl && !gameInvite) || !currentUser) return;
     if (!otherUser && !group && !intercomReport) return;
 
     // Selective Firebase Shutdown for Chat: show red outage message ONLY to the sender locally without sending to Firestore/recipient
@@ -614,6 +626,7 @@ export function Chat() {
       imageUrl,
       videoUrl,
       audioUrl,
+      ...(gameInvite ? { gameInvite } : {}),
       timestamp: Date.now(),
       seenBy: [currentUser.id],
       ...(replyingTo && !isSystem ? { replyTo: replyingTo } : {})
@@ -1394,6 +1407,53 @@ export function Chat() {
                         </div>
                       )}
                       {m.content && <p className="mt-0.5 leading-relaxed">{m.content}</p>}
+                      {m.gameInvite && (
+                        <div
+                          className={`mt-2 w-60 sm:w-64 rounded-xl overflow-hidden border ${
+                            isMe
+                              ? 'bg-black/25 border-white/20 text-white'
+                              : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white'
+                          }`}
+                        >
+                          {m.gameInvite.icon && (
+                            <div className="relative aspect-video w-full bg-zinc-900 overflow-hidden">
+                              <img
+                                src={m.gameInvite.icon}
+                                alt={m.gameInvite.title}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+                              <span className="absolute bottom-2 left-2.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200">
+                                {m.gameInvite.category}
+                              </span>
+                            </div>
+                          )}
+                          <div className="p-2.5 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-bold uppercase tracking-wider opacity-75 flex items-center gap-1">
+                                <Gamepad2 size={11} />
+                                <span>Play With Friends</span>
+                              </p>
+                              <p className="text-xs font-extrabold truncate">{m.gameInvite.title}</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                navigate(`/games-apps?play=${encodeURIComponent(m.gameInvite!.gameId)}`)
+                              }
+                              className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition-colors ${
+                                isMe
+                                  ? 'bg-white text-pink-700 hover:bg-zinc-100'
+                                  : 'bg-pink-600 text-white hover:bg-pink-700'
+                              }`}
+                            >
+                              <Play size={11} fill="currentColor" />
+                              <span>Play</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
                       {m.sharedVideoId && (
                         <Link to="/" className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/20 text-xs font-semibold hover:bg-black/30 transition-colors">
                           <span>🎬 View shared video</span>
@@ -1597,11 +1657,28 @@ export function Chat() {
               <button 
                 type="button" 
                 onClick={() => currentUser ? setShowCamera(true) : setShowAuthModal(true)} 
-                className="p-2.5 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors mr-1"
+                className="p-2.5 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors"
                 title="Take photo"
               >
                 <Camera size={20} />
               </button>
+              {!intercomReport && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!currentUser) {
+                      setShowAuthModal(true);
+                      return;
+                    }
+                    setInviteSearchQuery('');
+                    setShowGameInvitePicker(true);
+                  }}
+                  className="p-2.5 text-zinc-500 hover:text-pink-600 dark:hover:text-pink-400 transition-colors mr-1 cursor-pointer"
+                  title="Send a Play With Friends invite"
+                >
+                  <Gamepad2 size={20} />
+                </button>
+              )}
             </>
           )}
           
@@ -1779,6 +1856,126 @@ export function Chat() {
                       <p className="font-bold text-sm">{u.username}</p>
                       <p className="text-xs text-zinc-500">@{u.handle}</p>
                     </div>
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Play With Friends Game/App Invite Picker Modal */}
+      {showGameInvitePicker && (
+        <div
+          onClick={() => setShowGameInvitePicker(false)}
+          className="absolute inset-0 z-[75] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl p-5 shadow-2xl border border-zinc-200 dark:border-zinc-800 flex flex-col max-h-[82vh]"
+          >
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <Gamepad2 size={18} className="text-pink-500" />
+                <h3 className="text-base font-extrabold text-zinc-900 dark:text-white">
+                  Invite to Play Together
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGameInvitePicker(false)}
+                className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="relative mb-3">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+              <input
+                type="text"
+                value={inviteSearchQuery}
+                onChange={(e) => setInviteSearchQuery(e.target.value)}
+                placeholder="Search games or apps..."
+                className="w-full bg-zinc-100 dark:bg-zinc-800 rounded-xl pl-9 pr-3 py-2 text-sm text-zinc-900 dark:text-white outline-none focus:ring-2 focus:ring-pink-500 select-text cursor-text"
+              />
+            </div>
+
+            <div className="flex gap-1.5 mb-3">
+              {(['all', 'games', 'apps'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setInviteFilterTab(tab)}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold capitalize cursor-pointer transition-colors ${
+                    inviteFilterTab === tab
+                      ? 'bg-pink-600 text-white'
+                      : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                  }`}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+
+            <div className="overflow-y-auto space-y-2 pr-1 flex-1">
+              {[
+                ...(inviteFilterTab === 'apps'
+                  ? []
+                  : GAMES.filter((g) => g.id !== 'gta-5-6').map((item) => ({ item, kind: 'game' as const }))),
+                ...(inviteFilterTab === 'games'
+                  ? []
+                  : APPS.map((item) => ({ item, kind: 'app' as const }))),
+              ]
+                .filter(({ item }) => {
+                  const q = inviteSearchQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    item.title.toLowerCase().includes(q) ||
+                    item.category.toLowerCase().includes(q)
+                  );
+                })
+                .map(({ item, kind }) => (
+                  <button
+                    key={`${kind}-${item.id}`}
+                    type="button"
+                    onClick={async () => {
+                      setShowGameInvitePicker(false);
+                      await sendMessage(
+                        `Let's play ${item.title}!`,
+                        undefined,
+                        undefined,
+                        undefined,
+                        false,
+                        {
+                          gameId: item.id,
+                          title: item.title,
+                          icon: item.icon || `https://i.ytimg.com/vi/${item.youtubeTrailerId}/hqdefault.jpg`,
+                          category: item.category,
+                          kind,
+                        }
+                      );
+                    }}
+                    className="w-full flex items-center justify-between gap-3 p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/70 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200/70 dark:border-zinc-700/60 text-left cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={item.icon || `https://i.ytimg.com/vi/${item.youtubeTrailerId}/hqdefault.jpg`}
+                        alt={item.title}
+                        referrerPolicy="no-referrer"
+                        className="w-14 h-9 rounded-lg object-cover bg-zinc-800 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-zinc-900 dark:text-white truncate">
+                          {item.title}
+                        </p>
+                        <p className="text-[11px] text-zinc-500 truncate">
+                          {kind === 'app' ? 'App' : 'Game'} · {item.category}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-lg bg-pink-600 text-white text-[10px] font-bold shrink-0">
+                      Invite
+                    </span>
                   </button>
                 ))}
             </div>

@@ -347,6 +347,40 @@
     .movie-meta { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--text-muted); }
     .rating { display: flex; align-items: center; gap: 4px; color: var(--warning); font-weight: 600; }
 
+    .movie-card::after { pointer-events: none; }
+    .watchlist-card-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 6;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(10, 10, 18, 0.78);
+      backdrop-filter: blur(8px);
+      color: #f8fafc;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: inherit;
+    }
+    .watchlist-card-btn:hover { background: var(--primary); border-color: var(--primary-light); transform: scale(1.05); }
+    .watchlist-card-btn.saved { background: var(--primary); border-color: rgba(255,255,255,0.45); color: #fff; }
+    .nav-count-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-left: 6px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.25);
+      border: 1px solid rgba(99, 102, 241, 0.45);
+      color: #c7d2fe;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
     .skeleton {
       background: linear-gradient(90deg, var(--bg-card) 25%, var(--bg-hover) 50%, var(--bg-card) 75%);
       background-size: 200% 100%;
@@ -1046,10 +1080,10 @@
   <nav class="navbar" id="navbar">
     <div class="logo">Galaxy Movies</div>
     <div class="nav-center">
-      <a class="nav-link active">Home</a>
-      <a class="nav-link">Movies</a>
-      <a class="nav-link">TV Shows</a>
-      <a class="nav-link">My List</a>
+      <a class="nav-link active" data-view="home">Home</a>
+      <a class="nav-link" data-view="movies">Movies</a>
+      <a class="nav-link" data-view="tv">TV Shows</a>
+      <a class="nav-link" data-view="mylist">My List <span class="nav-count-badge" id="myListCount">0</span></a>
     </div>
     <div class="nav-right">
       <div class="search-box">
@@ -1124,6 +1158,14 @@
       <div class="movie-grid" id="continueGrid" style="grid-template-columns: repeat(auto-fill, minmax(180px, 250px));"></div>
     </div>
 
+    <div id="watchLaterSection" style="display: none; margin-bottom: 40px;">
+      <div class="section-header">
+        <h2 class="section-title">Watch Later</h2>
+        <span class="see-all" onclick="switchNavView('mylist')">Open My List →</span>
+      </div>
+      <div class="movie-grid" id="watchLaterGrid" style="grid-template-columns: repeat(auto-fill, minmax(170px, 220px));"></div>
+    </div>
+
     <div class="section-header">
       <h2 class="section-title" id="sectionTitle">Trending Now</h2>
       <span class="see-all">See all →</span>
@@ -1153,6 +1195,7 @@
           <div class="unblock-indicator secure" id="unblockIndicator">
             <span>🔒</span> Secure Stream
           </div>
+          <button class="quick-pill" id="modalWatchlistBtn" type="button" onclick="toggleCurrentModalWatchlist()">+ Watch Later</button>
           <button class="icon-btn" onclick="toggleMiniPlayer()" title="Mini Player" style="width: 36px; height: 36px; border-radius: 50%;">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><rect x="13" y="13" width="5" height="5" rx="1" ry="1"/></svg>
           </button>
@@ -2700,8 +2743,133 @@
       }
     }
 
+    const WATCHLIST_KEY = 'gt_cinema_watchlist_v1';
+    let activeNavView = 'home';
+
+    function getWatchlist() {
+      try {
+        const raw = localStorage.getItem(WATCHLIST_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveWatchlist(list) {
+      try {
+        localStorage.setItem(WATCHLIST_KEY, JSON.stringify(list));
+      } catch {}
+    }
+
+    function getWatchlistKey(item) {
+      const type = (item.media_type === 'tv' || item.first_air_date) ? 'tv' : 'movie';
+      return `${type}:${item.id}`;
+    }
+
+    function isInWatchlist(item) {
+      if (!item) return false;
+      const key = getWatchlistKey(item);
+      return getWatchlist().some((x) => getWatchlistKey(x) === key);
+    }
+
+    function updateModalWatchlistButton(item) {
+      const btn = document.getElementById('modalWatchlistBtn');
+      if (!btn || !item) return;
+      const saved = isInWatchlist(item);
+      btn.textContent = saved ? '✓ In Watch Later' : '+ Watch Later';
+      btn.classList.toggle('primary', saved);
+    }
+
+    function toggleWatchlist(item) {
+      if (!item) return;
+      const list = getWatchlist();
+      const key = getWatchlistKey(item);
+      const exists = list.some((x) => getWatchlistKey(x) === key);
+      const next = exists
+        ? list.filter((x) => getWatchlistKey(x) !== key)
+        : [{
+            id: item.id,
+            title: item.title || item.name,
+            name: item.name || item.title,
+            poster_path: item.poster_path || '',
+            release_date: item.release_date || '',
+            first_air_date: item.first_air_date || '',
+            vote_average: item.vote_average || 0,
+            media_type: (item.media_type === 'tv' || item.first_air_date) ? 'tv' : 'movie'
+          }, ...list];
+      saveWatchlist(next);
+      renderWatchlistUI();
+      if (currentItem && getWatchlistKey(currentItem) === key) {
+        updateModalWatchlistButton(currentItem);
+      }
+      if (activeNavView === 'mylist') {
+        switchNavView('mylist');
+      }
+    }
+
+    function toggleCurrentModalWatchlist() {
+      if (currentItem) toggleWatchlist(currentItem);
+    }
+
+    function renderWatchlistUI() {
+      const list = getWatchlist();
+      const badge = document.getElementById('myListCount');
+      if (badge) badge.textContent = String(list.length);
+
+      document.querySelectorAll('.watchlist-card-btn').forEach((btn) => {
+        const key = btn.dataset.wlKey;
+        const saved = list.some((x) => getWatchlistKey(x) === key);
+        btn.classList.toggle('saved', saved);
+        btn.textContent = saved ? '✓ Saved' : '+ Watch Later';
+      });
+
+      const section = document.getElementById('watchLaterSection');
+      const grid = document.getElementById('watchLaterGrid');
+      if (!section || !grid) return;
+      if (list.length === 0 || activeNavView === 'mylist') {
+        section.style.display = 'none';
+        return;
+      }
+      section.style.display = 'block';
+      grid.innerHTML = '';
+      list.slice(0, 8).forEach((item) => grid.appendChild(createCard(item)));
+    }
+
+    function switchNavView(view) {
+      activeNavView = view;
+      document.querySelectorAll('.nav-link[data-view]').forEach((link) => {
+        link.classList.toggle('active', link.dataset.view === view);
+      });
+
+      const titleEl = document.getElementById('sectionTitle');
+      if (view === 'mylist') {
+        const list = getWatchlist();
+        if (titleEl) titleEl.textContent = `My Watch Later List (${list.length})`;
+        renderWatchlistUI();
+        DOM.grid.innerHTML = '';
+        if (list.length === 0) {
+          DOM.grid.innerHTML = '<div style="grid-column:1/-1;padding:48px 20px;text-align:center;color:var(--text-muted);background:var(--bg-card);border:1px solid var(--border);border-radius:16px;">Your Watch Later list is empty. Click <strong>+ Watch Later</strong> on any movie or TV show to save it here.</div>';
+        } else {
+          list.forEach((item) => DOM.grid.appendChild(createCard(item)));
+        }
+        return;
+      }
+
+      if (view === 'movies') {
+        if (titleEl) titleEl.textContent = 'Popular Movies';
+      } else if (view === 'tv') {
+        if (titleEl) titleEl.textContent = 'Popular TV Shows';
+      } else {
+        if (titleEl) titleEl.textContent = 'Trending Now';
+      }
+      renderWatchlistUI();
+      loadContent(CONFIG.CURRENT_CATEGORY || 'all');
+    }
+
     function openModal(item) {
       currentItem = item;
+      updateModalWatchlistButton(item);
       // Close mini player if opening a new item
       const mini = document.getElementById('miniPlayer');
       if (mini.classList.contains('show')) {
@@ -2710,7 +2878,7 @@
       
       document.getElementById('modalTitle').textContent = item.title || item.name;
       document.getElementById('modalMeta').textContent = 
-        `${(item.release_date || item.first_air_date || '').substring(0,4)} • ${item.media_type === 'tv' ? 'TV Series' : 'Movie'} • ⭐ ${item.vote_average?.toFixed(1) || 'N/A'}`;
+        `${(item.release_date || item.first_air_date || '').substring(0,4)} • ${(item.media_type === 'tv' || item.first_air_date) ? 'TV Series' : 'Movie'} • ⭐ ${item.vote_average?.toFixed(1) || 'N/A'}`;
       document.getElementById('modalPoster').src = CONFIG.IMG_URL + (item.poster_path || '');
       
       UnblockEngine.retryCount = 0;
@@ -2773,6 +2941,8 @@
       
       const year = (item.release_date || item.first_air_date || '').substring(0,4);
       const rating = item.vote_average ? item.vote_average.toFixed(1) : 'N/A';
+      const saved = isInWatchlist(item);
+      const wlKey = getWatchlistKey(item);
       
       card.innerHTML = `
         <img src="${img}" loading="lazy" alt="${item.title || item.name}">
@@ -2784,30 +2954,56 @@
           </div>
         </div>
       `;
+
+      const wlBtn = document.createElement('button');
+      wlBtn.type = 'button';
+      wlBtn.className = `watchlist-card-btn ${saved ? 'saved' : ''}`;
+      wlBtn.dataset.wlKey = wlKey;
+      wlBtn.textContent = saved ? '✓ Saved' : '+ Watch Later';
+      wlBtn.onclick = (e) => {
+        e.stopPropagation();
+        toggleWatchlist(item);
+      };
+      card.appendChild(wlBtn);
       
       card.onclick = () => openModal(item);
       return card;
     }
 
     async function loadContent(category = 'all', page = 1) {
+      if (activeNavView === 'mylist') {
+        switchNavView('mylist');
+        return;
+      }
       DOM.grid.innerHTML = '<div class="skeleton" style="aspect-ratio:2/3"></div>'.repeat(6);
       
       try {
         if (category === 'all') {
-          const [movies, shows] = await Promise.all([
-            fetch(`${CONFIG.BASE_URL}/movie/popular?api_key=${CONFIG.API_KEY}&page=${page}`).then(r => r.json()),
-            fetch(`${CONFIG.BASE_URL}/tv/popular?api_key=${CONFIG.API_KEY}&page=${page}`).then(r => r.json())
-          ]);
-          const combined = [...(movies.results||[]), ...(shows.results||[])]
-            .sort(() => Math.random() - 0.5);
-          DOM.grid.innerHTML = '';
-          combined.forEach(item => DOM.grid.appendChild(createCard(item)));
+          if (activeNavView === 'movies') {
+            const movies = await fetch(`${CONFIG.BASE_URL}/movie/popular?api_key=${CONFIG.API_KEY}&page=${page}`).then(r => r.json());
+            DOM.grid.innerHTML = '';
+            (movies.results || []).forEach(item => DOM.grid.appendChild(createCard({ ...item, media_type: 'movie' })));
+          } else if (activeNavView === 'tv') {
+            const shows = await fetch(`${CONFIG.BASE_URL}/tv/popular?api_key=${CONFIG.API_KEY}&page=${page}`).then(r => r.json());
+            DOM.grid.innerHTML = '';
+            (shows.results || []).forEach(item => DOM.grid.appendChild(createCard({ ...item, media_type: 'tv' })));
+          } else {
+            const [movies, shows] = await Promise.all([
+              fetch(`${CONFIG.BASE_URL}/movie/popular?api_key=${CONFIG.API_KEY}&page=${page}`).then(r => r.json()),
+              fetch(`${CONFIG.BASE_URL}/tv/popular?api_key=${CONFIG.API_KEY}&page=${page}`).then(r => r.json())
+            ]);
+            const combined = [...(movies.results||[]).map(m => ({ ...m, media_type: 'movie' })), ...(shows.results||[]).map(s => ({ ...s, media_type: 'tv' }))]
+              .sort(() => Math.random() - 0.5);
+            DOM.grid.innerHTML = '';
+            combined.forEach(item => DOM.grid.appendChild(createCard(item)));
+          }
         } else {
-          const url = `${CONFIG.BASE_URL}/discover/movie?api_key=${CONFIG.API_KEY}&with_genres=${category}&sort_by=popularity.desc&page=${page}`;
+          const mediaEndpoint = activeNavView === 'tv' ? 'tv' : 'movie';
+          const url = `${CONFIG.BASE_URL}/discover/${mediaEndpoint}?api_key=${CONFIG.API_KEY}&with_genres=${category}&sort_by=popularity.desc&page=${page}`;
           const res = await fetch(url);
           const data = await res.json();
           DOM.grid.innerHTML = '';
-          (data.results || []).forEach(item => DOM.grid.appendChild(createCard(item)));
+          (data.results || []).forEach(item => DOM.grid.appendChild(createCard({ ...item, media_type: mediaEndpoint })));
         }
       } catch (e) {
         console.error('Load error:', e);
@@ -2816,7 +3012,7 @@
 
     async function searchContent(query) {
       if (!query.trim()) {
-        loadContent('all');
+        loadContent(CONFIG.CURRENT_CATEGORY || 'all');
         return;
       }
       
@@ -2841,6 +3037,14 @@
     document.addEventListener('DOMContentLoaded', function() {
       console.log('DOM loaded, attaching event listeners');
       renderContinueWatching();
+      renderWatchlistUI();
+
+      document.querySelectorAll('.nav-link[data-view]').forEach((link) => {
+        link.addEventListener('click', () => {
+          switchNavView(link.dataset.view);
+          document.querySelector('.content')?.scrollIntoView({ behavior: 'smooth' });
+        });
+      });
       
       const agreeBtn = document.getElementById('agreeBtn');
       if (agreeBtn) {
@@ -2857,11 +3061,17 @@
           pill.classList.add('active');
           const cat = pill.dataset.cat;
           CONFIG.CURRENT_CATEGORY = cat;
+          if (activeNavView === 'mylist') {
+            activeNavView = 'home';
+            document.querySelectorAll('.nav-link[data-view]').forEach(l => l.classList.toggle('active', l.dataset.view === 'home'));
+            renderWatchlistUI();
+          }
           
           const catNames = {
-            'all': 'Trending Now', '28': 'Action Movies', '35': 'Comedy Movies', '18': 'Drama Movies',
-            '27': 'Horror Movies', '878': 'Sci-Fi Movies', '10749': 'Romance Movies', '16': 'Animation',
-            '80': 'Crime Movies', '14': 'Fantasy Movies', '9648': 'Mystery Movies', '10752': 'War Movies', '37': 'Western Movies'
+            'all': activeNavView === 'tv' ? 'Popular TV Shows' : activeNavView === 'movies' ? 'Popular Movies' : 'Trending Now',
+            '28': 'Action Movies', '35': 'Comedy', '18': 'Drama',
+            '27': 'Horror', '878': 'Sci-Fi', '10749': 'Romance', '16': 'Animation',
+            '80': 'Crime', '14': 'Fantasy', '9648': 'Mystery', '10752': 'War', '37': 'Western'
           };
           
           document.getElementById('sectionTitle').textContent = catNames[cat] || 'Movies';

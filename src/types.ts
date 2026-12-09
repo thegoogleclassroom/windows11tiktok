@@ -244,6 +244,13 @@ export type Message = {
   audioUrl?: string;
   timestamp: number;
   sharedVideoId?: string;
+  gameInvite?: {
+    gameId: string;
+    title: string;
+    icon?: string;
+    category: string;
+    kind?: 'game' | 'app';
+  };
   read?: boolean; // unread indicator for DM sidebar counter
   seenBy?: string[]; // Array of user IDs who have seen the message
   reactions?: Record<string, string[]>; // emoji -> array of userIds

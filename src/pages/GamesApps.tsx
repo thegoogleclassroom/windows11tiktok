@@ -32,6 +32,11 @@ import {
   Sparkles,
   Share2,
   Compass,
+  Star,
+  Dices,
+  ChevronLeft,
+  ChevronRight,
+  Sun,
 } from 'lucide-react';
 import {
   subscribeToAppSettings,
@@ -57,6 +62,9 @@ type CatalogStatsPayload = {
 
 const STATS_STORAGE_KEY = 'ct_playground_stats_v1';
 const VOLUME_STORAGE_KEY = 'ct_playground_volume_v1';
+const RECENT_GAMES_KEY = 'ct_recent_games_v1';
+const FAVORITE_GAMES_KEY = 'ct_favorite_games_v1';
+const AMBIENT_GLOW_KEY = 'ct_theater_ambient_glow_v1';
 const CATALOG_STATS_DOC_USER = 'system';
 const CATALOG_STATS_DOC_GAME = 'playground_stats';
 
@@ -211,7 +219,13 @@ export function GamesApps() {
     miniPlayerUrl,
     setMiniPlayerUrl,
     setMiniPlayerTitle,
+    panicMode,
+    panicKeyMode,
+    togglePanicMode,
+    qualityMode,
   } = useAppStore();
+
+  const isLowQuality = qualityMode === 'low';
 
   const [isCrashed, setIsCrashed] = useState(false);
   const [crashGraceSeconds, setCrashGraceSeconds] = useState<number | null>(null);
@@ -237,6 +251,50 @@ export function GamesApps() {
   const [gameSearchQuery, setGameSearchQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  // Feature #1 & #2 & UI #1 & UI #2 & Anim #2 state
+  const [recentIds, setRecentIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(RECENT_GAMES_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(FAVORITE_GAMES_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const [shelfTab, setShelfTab] = useState<'recent' | 'favorites'>(() => {
+    try {
+      const rawRecent = localStorage.getItem(RECENT_GAMES_KEY);
+      const parsedRecent = rawRecent ? JSON.parse(rawRecent) : [];
+      if (Array.isArray(parsedRecent) && parsedRecent.length > 0) return 'recent';
+      return 'favorites';
+    } catch {
+      return 'recent';
+    }
+  });
+  const [spotlightIndex, setSpotlightIndex] = useState(0);
+  const [spotlightPaused, setSpotlightPaused] = useState(false);
+  const [ambientGlow, setAmbientGlow] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(AMBIENT_GLOW_KEY) !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [showRouletteModal, setShowRouletteModal] = useState(false);
+  const [rouletteTrack, setRouletteTrack] = useState<GameItem[]>([]);
+  const [rouletteWinnerIndex, setRouletteWinnerIndex] = useState(18);
+  const [rouletteSpinId, setRouletteSpinId] = useState(0);
+  const [rouletteSettled, setRouletteSettled] = useState(false);
+
   // Theater & Fullscreen controls
   const [isPlayerFullscreen, setIsPlayerFullscreen] = useState(false);
   const [playerVolume, setPlayerVolume] = useState<number>(() => {
@@ -257,8 +315,15 @@ export function GamesApps() {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const theaterScrollRef = useRef<HTMLDivElement | null>(null);
   const iframeObserverRef = useRef<MutationObserver | null>(null);
+  const iframePanicCleanupRef = useRef<(() => void) | null>(null);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gridTopRef = useRef<HTMLDivElement | null>(null);
+  const panicModeRef = useRef(panicMode);
+  panicModeRef.current = panicMode;
+  const panicKeyModeRef = useRef(panicKeyMode);
+  panicKeyModeRef.current = panicKeyMode;
+  const togglePanicModeRef = useRef(togglePanicMode);
+  togglePanicModeRef.current = togglePanicMode;
   const voterId = currentUser?.id || getGuestVoterKey();
 
   const allCatalogItems = useMemo(() => [...GAMES, ...APPS], []);
@@ -286,6 +351,42 @@ export function GamesApps() {
     }
     return null;
   }, [isGameActive, activeGameUrl, activeGameTitle, allCatalogItems]);
+
+  const spotlightItems = useMemo(() => {
+    const newOnes = GAMES.filter((g) => g.isNew && g.id !== 'gta-5-6');
+    return newOnes.length > 0 ? newOnes : GAMES.slice(0, 5);
+  }, []);
+
+  const recentItems = useMemo(
+    () =>
+      recentIds
+        .map((id) => allCatalogItems.find((item) => item.id === id))
+        .filter((item): item is GameItem => Boolean(item) && item.id !== 'gta-5-6'),
+    [recentIds, allCatalogItems]
+  );
+
+  const favoriteItems = useMemo(
+    () =>
+      favoriteIds
+        .map((id) => allCatalogItems.find((item) => item.id === id))
+        .filter((item): item is GameItem => Boolean(item) && item.id !== 'gta-5-6'),
+    [favoriteIds, allCatalogItems]
+  );
+
+  // Auto-advance spotlight banner
+  useEffect(() => {
+    if (isGameActive || activeTab !== 'games' || spotlightPaused || spotlightItems.length <= 1) return;
+    const timer = setInterval(() => {
+      setSpotlightIndex((prev) => (prev + 1) % spotlightItems.length);
+    }, 6500);
+    return () => clearInterval(timer);
+  }, [isGameActive, activeTab, spotlightPaused, spotlightItems.length]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(AMBIENT_GLOW_KEY, ambientGlow ? 'true' : 'false');
+    } catch {}
+  }, [ambientGlow]);
 
   // Load shared game stats from Firestore once on mount
   useEffect(() => {
@@ -373,6 +474,7 @@ export function GamesApps() {
   };
 
   const focusGameIframe = (force = false) => {
+    if (panicModeRef.current) return;
     const iframe = iframeRef.current;
     if (!iframe) return;
     if (!force && isParentTypingFocused()) return;
@@ -425,9 +527,53 @@ export function GamesApps() {
       iframeObserverRef.current.disconnect();
       iframeObserverRef.current = null;
     }
+    if (iframePanicCleanupRef.current) {
+      iframePanicCleanupRef.current();
+      iframePanicCleanupRef.current = null;
+    }
     const iframe = iframeRef.current;
     if (!iframe) return;
     try {
+      const win = iframe.contentWindow;
+      if (win) {
+        const onIframeKeyDown = (e: KeyboardEvent) => {
+          if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+          const mode = panicKeyModeRef.current;
+          const isBackquote = e.code === 'Backquote' || e.key === '`';
+          const isTab = e.code === 'Tab' || e.key === 'Tab';
+          const matchesMode =
+            (isBackquote && (mode === 'both' || mode === 'backquote')) ||
+            (isTab && (mode === 'both' || mode === 'tab'));
+          if (!matchesMode) return;
+
+          const activeEl = iframe.contentDocument?.activeElement as HTMLElement | null;
+          const tag = activeEl?.tagName;
+          const isInnerInput =
+            tag === 'TEXTAREA' ||
+            tag === 'SELECT' ||
+            Boolean(activeEl?.isContentEditable) ||
+            (tag === 'INPUT' &&
+              !['range', 'button', 'checkbox', 'radio', 'submit'].includes(
+                ((activeEl as HTMLInputElement).type || '').toLowerCase()
+              ));
+
+          if (isInnerInput && !panicModeRef.current) return;
+
+          e.preventDefault();
+          e.stopPropagation();
+          try {
+            window.focus();
+          } catch {}
+          togglePanicModeRef.current();
+        };
+        win.addEventListener('keydown', onIframeKeyDown, { capture: true });
+        iframePanicCleanupRef.current = () => {
+          try {
+            win.removeEventListener('keydown', onIframeKeyDown, { capture: true });
+          } catch {}
+        };
+      }
+
       const doc = iframe.contentDocument;
       if (!doc?.body) return;
       if (doc.documentElement) {
@@ -446,7 +592,7 @@ export function GamesApps() {
       observer.observe(doc.body, { childList: true, subtree: true });
       iframeObserverRef.current = observer;
     } catch {
-      // Cross-origin iframes disallow contentDocument access
+      // Cross-origin iframes disallow contentDocument/contentWindow keydown access silently
     }
   };
 
@@ -456,6 +602,10 @@ export function GamesApps() {
       if (iframeObserverRef.current) {
         iframeObserverRef.current.disconnect();
         iframeObserverRef.current = null;
+      }
+      if (iframePanicCleanupRef.current) {
+        iframePanicCleanupRef.current();
+        iframePanicCleanupRef.current = null;
       }
       return;
     }
@@ -470,8 +620,20 @@ export function GamesApps() {
         iframeObserverRef.current.disconnect();
         iframeObserverRef.current = null;
       }
+      if (iframePanicCleanupRef.current) {
+        iframePanicCleanupRef.current();
+        iframePanicCleanupRef.current = null;
+      }
     };
   }, [isGameActive, activeGameUrl]);
+
+  // Re-focus game canvas cleanly when exiting Boss Key panic mode
+  useEffect(() => {
+    if (!panicMode && isGameActive && activeGameUrl) {
+      const id = setTimeout(() => focusGameIframe(true), 80);
+      return () => clearTimeout(id);
+    }
+  }, [panicMode, isGameActive, activeGameUrl]);
 
   // Prevent host scrolling / stray focus from swallowing WASD, Space, or Arrow keys during gameplay
   useEffect(() => {
@@ -574,18 +736,19 @@ export function GamesApps() {
     };
   }, [isPlayerFullscreen, isGameActive]);
 
-  // Apply volume & mute changes smoothly to active iframe
+  // Apply volume & mute changes smoothly to active iframe (also auto-mute in Boss Key panicMode)
   useEffect(() => {
     try {
       localStorage.setItem(VOLUME_STORAGE_KEY, String(playerVolume));
     } catch {}
     if (!isGameActive) return;
-    applyVolumeToIframe(iframeRef.current, playerVolume, isPlayerMuted);
+    const effectiveMuted = isPlayerMuted || panicMode;
+    applyVolumeToIframe(iframeRef.current, playerVolume, effectiveMuted);
     const interval = setInterval(() => {
-      applyVolumeToIframe(iframeRef.current, playerVolume, isPlayerMuted);
+      applyVolumeToIframe(iframeRef.current, playerVolume, effectiveMuted);
     }, 1500);
     return () => clearInterval(interval);
-  }, [isGameActive, activeGameUrl, playerVolume, isPlayerMuted]);
+  }, [isGameActive, activeGameUrl, playerVolume, isPlayerMuted, panicMode]);
 
   // Support direct ?play=<gameId> link
   useEffect(() => {
@@ -640,6 +803,44 @@ export function GamesApps() {
       );
       return next;
     });
+  };
+
+  const toggleFavoriteGame = (gameId: string, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setFavoriteIds((prev) => {
+      const exists = prev.includes(gameId);
+      const next = exists ? prev.filter((id) => id !== gameId) : [gameId, ...prev];
+      try {
+        localStorage.setItem(FAVORITE_GAMES_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const openMysteryRoulette = () => {
+    const poolSource = activeTab === 'apps' ? APPS : GAMES;
+    const pool = poolSource.filter((g) => g.id !== 'gta-5-6');
+    if (pool.length === 0) return;
+
+    const totalCards = 24;
+    const winnerIdx = 18;
+    const track: GameItem[] = [];
+    for (let i = 0; i < totalCards; i++) {
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      track.push(pick);
+    }
+    // Ensure winner isn't identical to previous spin winner if possible
+    const currentWinner = rouletteTrack[rouletteWinnerIndex];
+    if (pool.length > 1 && currentWinner && track[winnerIdx].id === currentWinner.id) {
+      const alternatives = pool.filter((g) => g.id !== currentWinner.id);
+      track[winnerIdx] = alternatives[Math.floor(Math.random() * alternatives.length)];
+    }
+
+    setRouletteTrack(track);
+    setRouletteWinnerIndex(winnerIdx);
+    setRouletteSettled(false);
+    setRouletteSpinId((prev) => prev + 1);
+    setShowRouletteModal(true);
   };
 
   const handleCopyGameLink = (item: GameItem, e?: React.MouseEvent) => {
@@ -720,6 +921,16 @@ export function GamesApps() {
     setHoveredItem(null);
     setPreviewVideoId(null);
     recordGameView(id);
+
+    if (id !== 'custom-active' && id !== 'gta-5-6') {
+      setRecentIds((prev) => {
+        const next = [id, ...prev.filter((x) => x !== id)].slice(0, 8);
+        try {
+          localStorage.setItem(RECENT_GAMES_KEY, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
 
     if (url.includes('CentralMusic.html')) {
       localStorage.setItem('aura_in_music_app', 'true');
@@ -888,97 +1099,164 @@ export function GamesApps() {
   // ============================================================
   // OPENED GAME THEATER VIEW + GLASS FULLSCREEN EXIT BUTTON
   // ============================================================
-  if (isGameActive && activeItem) {
-    const activeLikesList = catalogStats.likes[activeItem.id] || [];
-    const activeLikedByMe = activeLikesList.includes(voterId);
-    const activeViewsCount = catalogStats.views[activeItem.id] || 0;
-    const activePlayers = getPlayersForGame(activeItem.title);
+  const activeLikesList = activeItem ? catalogStats.likes[activeItem.id] || [] : [];
+  const activeLikedByMe = activeItem ? activeLikesList.includes(voterId) : false;
+  const activeFavorited = activeItem ? favoriteIds.includes(activeItem.id) : false;
+  const activeViewsCount = activeItem ? catalogStats.views[activeItem.id] || 0 : 0;
+  const activePlayers = activeItem ? getPlayersForGame(activeItem.title) : [];
 
-    const moreGamesList = allCatalogItems.filter((item) => {
-      if (item.id === 'gta-5-6' && gtaCardPhase === 'gone') return false;
-      if (sidebarSearch.trim()) {
-        const q = sidebarSearch.toLowerCase();
-        return (
-          item.title.toLowerCase().includes(q) ||
-          item.category.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
+  const moreGamesList = useMemo(
+    () =>
+      allCatalogItems.filter((item) => {
+        if (item.id === 'gta-5-6' && gtaCardPhase === 'gone') return false;
+        if (sidebarSearch.trim()) {
+          const q = sidebarSearch.toLowerCase();
+          return (
+            item.title.toLowerCase().includes(q) ||
+            item.category.toLowerCase().includes(q)
+          );
+        }
+        return true;
+      }),
+    [allCatalogItems, gtaCardPhase, sidebarSearch]
+  );
 
-    return (
-      <div
-        ref={theaterScrollRef}
-        className={`w-full h-full bg-[#0f0f10] text-zinc-100 overscroll-contain ${
-          isPlayerFullscreen ? 'overflow-hidden' : 'overflow-y-auto'
-        }`}
-      >
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-5 flex flex-col gap-4 min-h-full">
-          {/* Top Compact Theater Navigation */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={handleExit}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#18181b] hover:bg-[#222226] border border-white/10 text-zinc-200 text-xs font-bold tracking-wide transition-colors cursor-pointer shrink-0"
-              >
-                <ArrowLeft size={15} />
-                <span>Back to Games</span>
-              </button>
-              <div className="min-w-0">
-                <h1 className="text-base sm:text-lg font-extrabold text-white tracking-tight truncate">
-                  {activeItem.title}
-                </h1>
-                <p className="text-xs text-zinc-400 truncate">
-                  {activeItem.creator || 'GalaxyTok Arcade'} · {activeItem.category}
-                  {activePlayers.length > 0 ? ` · ${activePlayers.length} online` : ''}
-                </p>
-              </div>
-            </div>
+  const baseList = activeTab === 'games' ? GAMES : APPS;
+  const filteredList = baseList.filter((item) => {
+    if (item.id === 'gta-5-6' && gtaCardPhase === 'gone') return false;
+    if (gameSearchQuery.trim()) {
+      const q = gameSearchQuery.toLowerCase();
+      const matchesTitle = item.title.toLowerCase().includes(q);
+      const matchesCategory = item.category?.toLowerCase().includes(q);
+      const matchesCreator = item.creator?.toLowerCase().includes(q);
+      const matchesTag = item.tags?.some((t) => t.toLowerCase().includes(q));
+      if (!matchesTitle && !matchesCategory && !matchesCreator && !matchesTag) return false;
+    }
+    if (activeTab === 'apps') return true;
+    if (selectedCategory === 'All') return true;
+    return item.category?.toLowerCase() === selectedCategory.toLowerCase();
+  });
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  handleCopyGameLink(activeItem);
-                  focusGameIframe(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#18181b] hover:bg-[#222226] border border-white/10 text-xs font-semibold text-zinc-200 transition-colors cursor-pointer"
-              >
-                {copiedId === activeItem.id ? (
-                  <>
-                    <Check size={14} className="text-emerald-400" />
-                    <span>Link Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Share2 size={14} />
-                    <span>Share</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
+  const activeSpotlight = spotlightItems[spotlightIndex % Math.max(1, spotlightItems.length)];
+  const shelfItems = shelfTab === 'recent' ? recentItems : favoriteItems;
 
-          {/* 2-Column Theater Layout matching "GalaxyTok New UI" */}
-          <div className="flex flex-col xl:flex-row gap-5 items-start">
-            {/* LEFT / MAIN STAGE: Game Frame + Bottom Bar (Likes, Volume, Fullscreen) + Description */}
-            <div className="flex-1 min-w-0 w-full flex flex-col gap-4">
+  return (
+    <>
+      <AnimatePresence mode="wait">
+        {isGameActive && activeItem ? (
+          <motion.div
+            key={`theater-${activeItem.id}`}
+            ref={theaterScrollRef}
+            initial={isLowQuality ? { opacity: 1 } : { opacity: 0, scale: 0.97, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={isLowQuality ? { opacity: 1 } : { opacity: 0, scale: 0.98 }}
+            transition={isLowQuality ? { duration: 0 } : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className={`w-full h-full bg-[#0f0f10] text-zinc-100 overscroll-contain relative ${
+              isPlayerFullscreen ? 'overflow-hidden' : 'overflow-y-auto'
+            }`}
+          >
+            {/* Theater Ambient Lighting Backdrop (UI #2) */}
+            {ambientGlow && !isLowQuality && !isPlayerFullscreen && (
               <div
-                ref={playerContainerRef}
-                id="game-player-container"
-                onPointerDown={(e) => {
-                  const target = e.target as HTMLElement | null;
-                  if (target && (target.closest('button') || target.closest('input'))) return;
-                  requestAnimationFrame(() => focusGameIframe(true));
-                }}
-                className={
-                  isPlayerFullscreen
-                    ? 'fixed inset-0 z-[2000] bg-black flex flex-col w-screen h-screen overscroll-contain'
-                    : 'w-full rounded-2xl bg-[#141416] border border-white/10 overflow-hidden shadow-2xl flex flex-col overscroll-contain'
-                }
+                aria-hidden="true"
+                className="pointer-events-none fixed inset-x-0 top-0 h-[78vh] overflow-hidden opacity-30 transition-opacity duration-700"
               >
+                <img
+                  src={activeItem.icon || getFallbackCover(activeItem)}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover scale-110 blur-[80px] saturate-150"
+                />
+                <div className="absolute inset-0 bg-gradient-to-b from-[#0f0f10]/20 via-[#0f0f10]/65 to-[#0f0f10]" />
+              </div>
+            )}
+
+            <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-5 flex flex-col gap-4 min-h-full relative z-10">
+              {/* Top Compact Theater Navigation */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={handleExit}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#18181b]/90 hover:bg-[#222226] border border-white/10 text-zinc-200 text-xs font-bold tracking-wide transition-colors cursor-pointer shrink-0"
+                  >
+                    <ArrowLeft size={15} />
+                    <span>Back to Games</span>
+                  </button>
+                  <div className="min-w-0">
+                    <h1 className="text-base sm:text-lg font-extrabold text-white tracking-tight truncate">
+                      {activeItem.title}
+                    </h1>
+                    <p className="text-xs text-zinc-400 truncate">
+                      {activeItem.creator || 'GalaxyTok Arcade'} · {activeItem.category}
+                      {activePlayers.length > 0 ? ` · ${activePlayers.length} online` : ''}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {!isLowQuality && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        setAmbientGlow((prev) => !prev);
+                        focusGameIframe(true);
+                      }}
+                      title="Toggle Theater Ambient Glow"
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                        ambientGlow
+                          ? 'bg-amber-500/15 border-amber-400/35 text-amber-200'
+                          : 'bg-[#18181b] hover:bg-[#222226] border-white/10 text-zinc-400'
+                      }`}
+                    >
+                      <Sun size={14} />
+                      <span className="hidden sm:inline">Ambient</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      handleCopyGameLink(activeItem);
+                      focusGameIframe(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#18181b] hover:bg-[#222226] border border-white/10 text-xs font-semibold text-zinc-200 transition-colors cursor-pointer"
+                  >
+                    {copiedId === activeItem.id ? (
+                      <>
+                        <Check size={14} className="text-emerald-400" />
+                        <span>Link Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Share2 size={14} />
+                        <span>Share</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* 2-Column Theater Layout matching "GalaxyTok New UI" */}
+              <div className="flex flex-col xl:flex-row gap-5 items-start">
+                {/* LEFT / MAIN STAGE: Game Frame + Bottom Bar (Likes, Volume, Fullscreen) + Description */}
+                <div className="flex-1 min-w-0 w-full flex flex-col gap-4">
+                  <div
+                    ref={playerContainerRef}
+                    id="game-player-container"
+                    onPointerDown={(e) => {
+                      const target = e.target as HTMLElement | null;
+                      if (target && (target.closest('button') || target.closest('input'))) return;
+                      requestAnimationFrame(() => focusGameIframe(true));
+                    }}
+                    className={
+                      isPlayerFullscreen
+                        ? 'fixed inset-0 z-[2000] bg-black flex flex-col w-screen h-screen overscroll-contain'
+                        : 'w-full rounded-2xl bg-[#141416] border border-white/10 overflow-hidden shadow-2xl flex flex-col overscroll-contain'
+                    }
+                  >
                 {/* Frosted Red Glass Exit Button (appears in Fullscreen with smooth glassy animation) */}
                 <AnimatePresence>
                   {isPlayerFullscreen && (
@@ -1073,32 +1351,55 @@ export function GamesApps() {
                   )}
                 </div>
 
-                {/* Bottom Player Bar: Likes (left) · Volume & Fullscreen (right) */}
+                {/* Bottom Player Bar: Likes + Favorite (left) · Volume & Fullscreen (right) */}
                 {!isPlayerFullscreen && (
                   <div className="px-4 sm:px-5 py-3 bg-[#18181b] border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
-                    {/* Likes */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.currentTarget.blur();
-                        toggleLikeGame(activeItem.id);
-                        focusGameIframe(true);
-                      }}
-                      className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer active:scale-95 ${
-                        activeLikedByMe
-                          ? 'bg-rose-500/15 border-rose-500/40 text-rose-400'
-                          : 'bg-[#202024] hover:bg-[#27272c] border-white/10 text-zinc-200'
-                      }`}
-                    >
-                      <Heart
-                        size={15}
-                        className={activeLikedByMe ? 'fill-rose-500 text-rose-500' : 'text-zinc-300'}
-                      />
-                      <span>Likes</span>
-                      <span className="text-zinc-400 font-semibold">
-                        {formatCompactCount(activeLikesList.length)}
-                      </span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {/* Likes */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          toggleLikeGame(activeItem.id);
+                          focusGameIframe(true);
+                        }}
+                        className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer active:scale-95 ${
+                          activeLikedByMe
+                            ? 'bg-rose-500/15 border-rose-500/40 text-rose-400'
+                            : 'bg-[#202024] hover:bg-[#27272c] border-white/10 text-zinc-200'
+                        }`}
+                      >
+                        <Heart
+                          size={15}
+                          className={activeLikedByMe ? 'fill-rose-500 text-rose-500' : 'text-zinc-300'}
+                        />
+                        <span>Likes</span>
+                        <span className="text-zinc-400 font-semibold">
+                          {formatCompactCount(activeLikesList.length)}
+                        </span>
+                      </button>
+
+                      {/* Favorite Star */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          toggleFavoriteGame(activeItem.id);
+                          focusGameIframe(true);
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer active:scale-95 ${
+                          activeFavorited
+                            ? 'bg-amber-400/15 border-amber-400/40 text-amber-300'
+                            : 'bg-[#202024] hover:bg-[#27272c] border-white/10 text-zinc-200'
+                        }`}
+                      >
+                        <Star
+                          size={14}
+                          className={activeFavorited ? 'fill-amber-400 text-amber-400' : 'text-zinc-300'}
+                        />
+                        <span>{activeFavorited ? 'Saved' : 'Favorite'}</span>
+                      </button>
+                    </div>
 
                     {/* Volume + Fullscreen */}
                     <div className="flex items-center gap-4 sm:gap-5 ml-auto">
@@ -1328,33 +1629,15 @@ export function GamesApps() {
             </aside>
           </div>
         </div>
-      </div>
-    );
-  }
-
-  // ============================================================
-  // SPATIAL-STYLE DARK 3-COLUMN 16:9 CATALOG VIEW
-  // ============================================================
-  const baseList = activeTab === 'games' ? GAMES : APPS;
-  const filteredList = baseList.filter((item) => {
-    if (item.id === 'gta-5-6' && gtaCardPhase === 'gone') return false;
-    if (gameSearchQuery.trim()) {
-      const q = gameSearchQuery.toLowerCase();
-      const matchesTitle = item.title.toLowerCase().includes(q);
-      const matchesCategory = item.category?.toLowerCase().includes(q);
-      const matchesCreator = item.creator?.toLowerCase().includes(q);
-      const matchesTag = item.tags?.some((t) => t.toLowerCase().includes(q));
-      if (!matchesTitle && !matchesCategory && !matchesCreator && !matchesTag) return false;
-    }
-    if (activeTab === 'apps') return true;
-    if (selectedCategory === 'All') return true;
-    return item.category?.toLowerCase() === selectedCategory.toLowerCase();
-  });
-
-  return (
-    <>
-      <div
+          </motion.div>
+        ) : (
+      <motion.div
+        key="catalog-view"
         id="games-page"
+        initial={isLowQuality ? { opacity: 1 } : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={isLowQuality ? { opacity: 1 } : { opacity: 0, scale: 0.985 }}
+        transition={isLowQuality ? { duration: 0 } : { duration: 0.2 }}
         className="w-full h-full bg-[#0f0f10] text-zinc-100 overflow-y-auto relative"
       >
         <div
@@ -1400,32 +1683,53 @@ export function GamesApps() {
 
             {/* Right Controls */}
             <div className="flex flex-wrap items-center gap-2.5">
-              <div className="flex bg-[#18181b] p-1 rounded-xl border border-white/10">
+              {/* Magnetic Tab Switcher (Anim #3) */}
+              <div className="flex bg-[#18181b] p-1 rounded-xl border border-white/10 relative">
                 <button
                   type="button"
                   onClick={() => setActiveTab('games')}
-                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                    activeTab === 'games'
-                      ? 'bg-white text-black'
-                      : 'text-zinc-400 hover:text-white'
+                  className={`relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    activeTab === 'games' ? 'text-black' : 'text-zinc-400 hover:text-white'
                   }`}
                 >
-                  <Gamepad2 size={15} />
-                  <span>Games</span>
+                  {activeTab === 'games' && (
+                    <motion.span
+                      layoutId={isLowQuality ? undefined : 'playground-main-tab-pill'}
+                      transition={isLowQuality ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-lg bg-white"
+                    />
+                  )}
+                  <Gamepad2 size={15} className="relative z-10" />
+                  <span className="relative z-10">Games</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('apps')}
-                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                    activeTab === 'apps'
-                      ? 'bg-white text-black'
-                      : 'text-zinc-400 hover:text-white'
+                  className={`relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    activeTab === 'apps' ? 'text-black' : 'text-zinc-400 hover:text-white'
                   }`}
                 >
-                  <LayoutGrid size={15} />
-                  <span>Apps</span>
+                  {activeTab === 'apps' && (
+                    <motion.span
+                      layoutId={isLowQuality ? undefined : 'playground-main-tab-pill'}
+                      transition={isLowQuality ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-lg bg-white"
+                    />
+                  )}
+                  <LayoutGrid size={15} className="relative z-10" />
+                  <span className="relative z-10">Apps</span>
                 </button>
               </div>
+
+              {/* Mystery Game / Random Pick Button (#2) */}
+              <button
+                type="button"
+                onClick={openMysteryRoulette}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 text-xs font-bold transition-colors cursor-pointer"
+              >
+                <Dices size={14} className="text-indigo-300" />
+                <span>Mystery Pick</span>
+              </button>
 
               <button
                 type="button"
@@ -1446,7 +1750,7 @@ export function GamesApps() {
             </div>
           </header>
 
-          {/* Clean Genre Filter Strip */}
+          {/* Clean Genre Filter Strip with Magnetic Sliding Pill (Anim #3) */}
           {activeTab === 'games' && (
             <div className="flex items-center gap-2 py-4 overflow-x-auto hide-scrollbar">
               {CATEGORY_LIST.map((cat) => {
@@ -1456,17 +1760,258 @@ export function GamesApps() {
                     key={cat}
                     type="button"
                     onClick={() => setSelectedCategory(cat)}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors border cursor-pointer ${
+                    className={`relative px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors border cursor-pointer ${
                       isActive
-                        ? 'bg-white text-black border-white'
+                        ? 'text-black border-white'
                         : 'bg-[#161619] text-zinc-400 border-white/[0.08] hover:text-white hover:border-white/20'
                     }`}
                   >
-                    {cat}
+                    {isActive && (
+                      <motion.span
+                        layoutId={isLowQuality ? undefined : 'playground-cat-pill'}
+                        transition={isLowQuality ? { duration: 0 } : { type: 'spring', stiffness: 450, damping: 34 }}
+                        className="absolute inset-0 rounded-lg bg-white"
+                      />
+                    )}
+                    <span className="relative z-10">{cat}</span>
                   </button>
                 );
               })}
             </div>
+          )}
+
+          {/* UI #1: Dynamic Hero Spotlight Banner for New Drops */}
+          {activeTab === 'games' &&
+            selectedCategory === 'All' &&
+            !gameSearchQuery.trim() &&
+            activeSpotlight && (
+              <section
+                onMouseEnter={() => setSpotlightPaused(true)}
+                onMouseLeave={() => setSpotlightPaused(false)}
+                className="mb-7 rounded-2xl border border-amber-400/30 bg-[#141417] overflow-hidden relative shadow-2xl"
+              >
+                <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[260px] lg:min-h-[300px]">
+                  <div className="lg:col-span-6 p-6 sm:p-8 flex flex-col justify-between relative z-10 bg-gradient-to-r from-[#141417] via-[#141417] to-[#141417]/80">
+                    <div>
+                      <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-amber-300 mb-2">
+                        <Sparkles size={13} />
+                        <span>New Drop Spotlight · {activeSpotlight.category}</span>
+                      </div>
+                      <AnimatePresence mode="wait">
+                        <motion.div
+                          key={activeSpotlight.id}
+                          initial={isLowQuality ? { opacity: 1 } : { opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={isLowQuality ? { opacity: 1 } : { opacity: 0, y: -6 }}
+                          transition={isLowQuality ? { duration: 0 } : { duration: 0.22 }}
+                        >
+                          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                            {activeSpotlight.title}
+                          </h2>
+                          <p className="text-sm text-zinc-300 mt-2 line-clamp-2 leading-relaxed max-w-xl">
+                            {activeSpotlight.description}
+                          </p>
+                          <p className="text-xs text-zinc-400 mt-2">
+                            {activeSpotlight.creator || 'GalaxyTok Arcade'} ·{' '}
+                            {formatCompactCount(catalogStats.views[activeSpotlight.id] || 0)} plays
+                          </p>
+                        </motion.div>
+                      </AnimatePresence>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 mt-6">
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => handleItemClick(activeSpotlight)}
+                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs font-extrabold tracking-wide cursor-pointer transition-colors"
+                        >
+                          <Play size={14} fill="currentColor" />
+                          <span>Play Now</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={openMysteryRoulette}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-white text-xs font-bold cursor-pointer transition-colors"
+                        >
+                          <Dices size={14} />
+                          <span>Surprise Me</span>
+                        </button>
+                      </div>
+
+                      {/* Slide Controls */}
+                      {spotlightItems.length > 1 && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSpotlightIndex(
+                                (prev) => (prev - 1 + spotlightItems.length) % spotlightItems.length
+                              )
+                            }
+                            aria-label="Previous spotlight"
+                            className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 flex items-center justify-center text-zinc-300 hover:text-white cursor-pointer"
+                          >
+                            <ChevronLeft size={16} />
+                          </button>
+                          <div className="flex items-center gap-1.5 px-1">
+                            {spotlightItems.map((sItem, sIdx) => (
+                              <button
+                                key={sItem.id}
+                                type="button"
+                                aria-label={`Spotlight ${sItem.title}`}
+                                onClick={() => setSpotlightIndex(sIdx)}
+                                className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                                  sIdx === spotlightIndex % spotlightItems.length
+                                    ? 'w-5 bg-amber-300'
+                                    : 'w-1.5 bg-zinc-600 hover:bg-zinc-400'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSpotlightIndex((prev) => (prev + 1) % spotlightItems.length)
+                            }
+                            aria-label="Next spotlight"
+                            className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 flex items-center justify-center text-zinc-300 hover:text-white cursor-pointer"
+                          >
+                            <ChevronRight size={16} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Spotlight Visual Artwork */}
+                  <div className="lg:col-span-6 relative min-h-[190px] lg:min-h-full bg-zinc-900 overflow-hidden">
+                    <img
+                      src={activeSpotlight.icon || getFallbackCover(activeSpotlight)}
+                      alt={activeSpotlight.title}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        const fallback = getFallbackCover(activeSpotlight);
+                        if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                      }}
+                      className="w-full h-full object-cover object-center"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-r from-[#141417] via-[#141417]/20 to-transparent pointer-events-none hidden lg:block" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#141417] via-transparent to-transparent pointer-events-none lg:hidden" />
+                  </div>
+                </div>
+              </section>
+            )}
+
+          {/* Feature #1: Continue Playing & Favorites Shelf */}
+          {!gameSearchQuery.trim() && (recentItems.length > 0 || favoriteItems.length > 0) && (
+            <section className="mb-7 rounded-2xl bg-[#141417] border border-white/[0.08] p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5">
+                <div className="flex items-center gap-1 bg-[#1b1b20] p-1 rounded-xl border border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => setShelfTab('recent')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      shelfTab === 'recent'
+                        ? 'bg-white text-black'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    <Clock size={13} />
+                    <span>Continue Playing</span>
+                    <span className="opacity-65">({recentItems.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShelfTab('favorites')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      shelfTab === 'favorites'
+                        ? 'bg-white text-black'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    <Star
+                      size={13}
+                      className={shelfTab === 'favorites' ? 'fill-amber-500 text-amber-500' : ''}
+                    />
+                    <span>Favorites</span>
+                    <span className="opacity-65">({favoriteItems.length})</span>
+                  </button>
+                </div>
+
+                {shelfTab === 'recent' && recentItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecentIds([]);
+                      try {
+                        localStorage.removeItem(RECENT_GAMES_KEY);
+                      } catch {}
+                    }}
+                    className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-300 cursor-pointer"
+                  >
+                    Clear Recent
+                  </button>
+                )}
+              </div>
+
+              {shelfItems.length === 0 ? (
+                <p className="text-xs text-zinc-400 py-3">
+                  {shelfTab === 'favorites'
+                    ? 'Star any game or app to pin it to your Favorites shelf.'
+                    : 'Launch any game or app to resume quickly from here.'}
+                </p>
+              ) : (
+                <div className="flex gap-3 overflow-x-auto pb-1 hide-scrollbar">
+                  {shelfItems.map((sItem) => {
+                    const isFav = favoriteIds.includes(sItem.id);
+                    return (
+                      <div
+                        key={`shelf-${sItem.id}`}
+                        onClick={() => handleItemClick(sItem)}
+                        className="group w-52 sm:w-56 shrink-0 rounded-xl bg-[#19191e] hover:bg-[#212128] border border-white/[0.08] hover:border-white/25 overflow-hidden cursor-pointer transition-colors"
+                      >
+                        <div className="relative aspect-video w-full bg-zinc-900 overflow-hidden">
+                          <img
+                            src={sItem.icon || getFallbackCover(sItem)}
+                            alt={sItem.title}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              const fallback = getFallbackCover(sItem);
+                              if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                            }}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+                          <button
+                            type="button"
+                            onClick={(e) => toggleFavoriteGame(sItem.id, e)}
+                            title={isFav ? 'Remove from Favorites' : 'Add to Favorites'}
+                            className={`absolute top-2 right-2 w-7 h-7 rounded-lg backdrop-blur-md border flex items-center justify-center cursor-pointer transition-colors ${
+                              isFav
+                                ? 'bg-amber-400/85 border-amber-200 text-zinc-950'
+                                : 'bg-black/65 border-white/15 text-zinc-300 hover:text-white'
+                            }`}
+                          >
+                            <Star size={12} className={isFav ? 'fill-zinc-950' : ''} />
+                          </button>
+                          <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-white truncate">{sItem.title}</p>
+                              <p className="text-[10px] text-zinc-300 truncate">{sItem.category}</p>
+                            </div>
+                            <span className="w-6 h-6 rounded-full bg-white text-black flex items-center justify-center shrink-0">
+                              <Play size={11} fill="currentColor" className="ml-0.5" />
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           )}
 
           {/* 3-Column Wide 16:9 Showcase Grid */}
@@ -1569,8 +2114,23 @@ export function GamesApps() {
                         )}
                       </div>
 
-                      {/* Top-Right Hover Quick Actions: Like & Copy Link */}
+                      {/* Top-Right Hover Quick Actions: Favorite, Like & Copy Link */}
                       <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                        <button
+                          type="button"
+                          onClick={(e) => toggleFavoriteGame(item.id, e)}
+                          title={favoriteIds.includes(item.id) ? 'Remove Favorite' : 'Add Favorite'}
+                          className={`w-8 h-8 rounded-lg backdrop-blur-md border flex items-center justify-center transition-colors cursor-pointer ${
+                            favoriteIds.includes(item.id)
+                              ? 'bg-amber-400/90 border-amber-200 text-zinc-950'
+                              : 'bg-black/65 hover:bg-black/85 border-white/15 text-zinc-200'
+                          }`}
+                        >
+                          <Star
+                            size={14}
+                            className={favoriteIds.includes(item.id) ? 'fill-zinc-950' : ''}
+                          />
+                        </button>
                         <button
                           type="button"
                           onClick={(e) => toggleLikeGame(item.id, e)}
@@ -1773,9 +2333,143 @@ export function GamesApps() {
             </Link>
           </footer>
         </div>
-      </div>
+      </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
+        {/* Animation #2: Slot-Machine / Roulette Mystery Game Modal */}
+        {showRouletteModal && rouletteTrack.length > 0 && (
+          <motion.div
+            key="mystery-roulette-modal"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[2100] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.94, opacity: 0 }}
+              className="w-full max-w-2xl rounded-2xl bg-[#141418] border border-white/15 shadow-2xl overflow-hidden text-white"
+            >
+              <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Dices size={18} className="text-indigo-400" />
+                  <h3 className="text-base font-extrabold tracking-tight">Mystery Pick Roulette</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRouletteModal(false)}
+                  className="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="p-5 sm:p-6">
+                {/* Slot Viewport */}
+                <div className="relative h-44 rounded-xl bg-[#0b0b0e] border border-white/10 overflow-hidden">
+                  {/* Center Winner Indicator */}
+                  <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[176px] border-2 border-amber-400 rounded-xl z-20 pointer-events-none shadow-[0_0_24px_rgba(251,191,36,0.25)]" />
+                  <div className="absolute top-0 left-1/2 -translate-x-1/2 w-0.5 h-3 bg-amber-400 z-20 pointer-events-none" />
+                  <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-0.5 h-3 bg-amber-400 z-20 pointer-events-none" />
+
+                  <motion.div
+                    key={rouletteSpinId}
+                    initial={{ x: 'calc(50% - 88px)' }}
+                    animate={{ x: `calc(50% - ${rouletteWinnerIndex * 188 + 88}px)` }}
+                    transition={
+                      isLowQuality
+                        ? { duration: 0.2 }
+                        : { duration: 2.55, ease: [0.12, 0.9, 0.2, 1] }
+                    }
+                    onAnimationComplete={() => setRouletteSettled(true)}
+                    className="flex items-center gap-3 h-full will-change-transform"
+                  >
+                    {rouletteTrack.map((rItem, idx) => {
+                      const isWinner = rouletteSettled && idx === rouletteWinnerIndex;
+                      return (
+                        <div
+                          key={`${rouletteSpinId}-${idx}-${rItem.id}`}
+                          className={`w-[176px] shrink-0 rounded-xl overflow-hidden border transition-all ${
+                            isWinner
+                              ? 'border-amber-300 scale-[1.03] bg-[#1e1e26]'
+                              : 'border-white/10 bg-[#16161b] opacity-85'
+                          }`}
+                        >
+                          <div className="aspect-video w-full bg-zinc-900 overflow-hidden">
+                            <img
+                              src={rItem.icon || getFallbackCover(rItem)}
+                              alt={rItem.title}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                const fallback = getFallbackCover(rItem);
+                                if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                              }}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          <div className="px-2.5 py-2">
+                            <p className="text-xs font-bold text-white truncate">{rItem.title}</p>
+                            <p className="text-[10px] text-zinc-400 truncate">{rItem.category}</p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </motion.div>
+                </div>
+
+                {/* Winner Summary + Controls */}
+                <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    {rouletteSettled ? (
+                      <>
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                          Selected Title · {rouletteTrack[rouletteWinnerIndex].category}
+                        </p>
+                        <h4 className="text-lg font-extrabold text-white truncate mt-0.5">
+                          {rouletteTrack[rouletteWinnerIndex].title}
+                        </h4>
+                        <p className="text-xs text-zinc-400 line-clamp-1 mt-0.5">
+                          {rouletteTrack[rouletteWinnerIndex].description}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-sm font-semibold text-zinc-400">
+                        Spinning The Playground...
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={openMysteryRoulette}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-bold text-white cursor-pointer transition-colors"
+                    >
+                      <Dices size={14} />
+                      <span>Spin Again</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!rouletteSettled}
+                      onClick={() => {
+                        const winItem = rouletteTrack[rouletteWinnerIndex];
+                        setShowRouletteModal(false);
+                        if (winItem) handleItemClick(winItem);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-white hover:bg-zinc-200 disabled:opacity-40 text-black text-xs font-extrabold cursor-pointer transition-colors"
+                    >
+                      <Play size={13} fill="currentColor" />
+                      <span>Play Now</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
         {showSuggestModal && (
           <div className="fixed inset-0 z-[2000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
             <motion.div

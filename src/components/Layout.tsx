@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Home, Compass, PlusSquare, MessageSquare, User, Moon, Sun, LogIn, ShieldAlert, X, Bell, BellOff, Gamepad2, ShieldCheck, Info, Rocket, Sparkles, Check, Copy, Flame, AlertTriangle, Search, Users, UserCheck, Tv, Disc, Zap, RefreshCw, Sliders, Paperclip, MessageCircle, Lock, Eye, EyeOff } from 'lucide-react';
+import { Home, Compass, PlusSquare, MessageSquare, User, Moon, Sun, LogIn, ShieldAlert, X, Bell, BellOff, Gamepad2, ShieldCheck, Info, Rocket, Sparkles, Check, Copy, Flame, AlertTriangle, Search, Users, UserCheck, Tv, Disc, Zap, RefreshCw, Sliders, Paperclip, MessageCircle, Lock, Eye, EyeOff, Command, BookOpen, Menu, Plus, LayoutGrid, CornerDownLeft } from 'lucide-react';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { useAppStore } from '../store';
 import { AuthModal } from './AuthModal';
@@ -9,6 +9,7 @@ import { saveReports, getMessages, getUsers, getSuggestedUsers, getUser, getCach
 import { playNotificationSound, isUserOnline } from '../lib/utils';
 import { TradientInfoModal } from './TradientInfoModal';
 import { HolographicBadge, CentralProBadge } from './UIPolish';
+import { GAMES, APPS } from '../data/games';
 import * as Types from '../types';
 
 import AnnouncementBanner from './AnnouncementBanner';
@@ -48,8 +49,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
     qualityMode,
     setQualityMode,
     showQualityModal,
-    setShowQualityModal
+    setShowQualityModal,
+    panicMode,
+    setPanicMode,
+    togglePanicMode,
+    panicKeyMode,
+    setPanicKeyMode
   } = useAppStore();
+  const [showCommandSearch, setShowCommandSearch] = useState(false);
   const [showSupportModal, setShowSupportModal] = useState(false);
   const [showVerificationModal, setShowVerificationModal] = useState(false);
   const [showCentralProModal, setShowCentralProModal] = useState(false);
@@ -690,6 +697,101 @@ export function Layout({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, [isIntro, showSiteShutdown, isGameActive, updateLogSessionDismissed]);
 
+  // Global Boss Key (` or Tab) & Command Search (Ctrl+K / /) keyboard shortcuts
+  useEffect(() => {
+    const isTypingElement = (el: Element | null): boolean => {
+      if (!el) return false;
+      const tag = el.tagName;
+      if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (tag === 'INPUT') {
+        const inputType = ((el as HTMLInputElement).type || '').toLowerCase();
+        return inputType !== 'range' && inputType !== 'button' && inputType !== 'checkbox';
+      }
+      return Boolean((el as HTMLElement).isContentEditable);
+    };
+
+    const handleGlobalShortcuts = (e: KeyboardEvent) => {
+      const targetEl = (e.target as Element | null) || document.activeElement;
+      const typing = isTypingElement(targetEl);
+
+      // Command Search: Ctrl+K / Cmd+K or '/' when outside inputs & games
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (panicMode) return;
+        e.preventDefault();
+        setShowCommandSearch((prev) => !prev);
+        return;
+      }
+
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '/' && !typing && !isGameActive && !panicMode) {
+        e.preventDefault();
+        setShowCommandSearch(true);
+        return;
+      }
+
+      // Quick Panic / Boss Key (` or Tab)
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        const isBackquote = e.code === 'Backquote' || e.key === '`';
+        const isTab = e.key === 'Tab' || e.code === 'Tab';
+        const allowBackquote = panicKeyMode === 'both' || panicKeyMode === 'backquote';
+        const allowTab = panicKeyMode === 'both' || panicKeyMode === 'tab';
+
+        if ((isBackquote && allowBackquote) || (isTab && allowTab)) {
+          if (typing && !panicMode) return;
+          e.preventDefault();
+          e.stopPropagation();
+          setShowCommandSearch(false);
+          togglePanicMode();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalShortcuts, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', handleGlobalShortcuts, { capture: true });
+    };
+  }, [panicMode, panicKeyMode, isGameActive, togglePanicMode]);
+
+  // Mute media elements and pause Galaxy Music while Boss Key is active
+  const panicMutedNodesRef = useRef<HTMLMediaElement[]>([]);
+  useEffect(() => {
+    if (panicMode) {
+      const mutedList: HTMLMediaElement[] = [];
+      const muteMediaInDoc = (doc: Document | null | undefined) => {
+        if (!doc) return;
+        doc.querySelectorAll('audio, video').forEach((node) => {
+          const media = node as HTMLMediaElement;
+          if (!media.muted) {
+            media.muted = true;
+            mutedList.push(media);
+          }
+        });
+      };
+      muteMediaInDoc(document);
+      document.querySelectorAll('iframe').forEach((frame) => {
+        try {
+          frame.contentWindow?.postMessage({ type: 'CENTRALTOK_VOLUME', volume: 0, muted: true }, '*');
+          muteMediaInDoc(frame.contentDocument);
+        } catch {}
+      });
+      panicMutedNodesRef.current = mutedList;
+      try {
+        localStorage.setItem('aura_player_command', JSON.stringify({ action: 'pause', timestamp: Date.now() }));
+      } catch {}
+    } else if (panicMutedNodesRef.current.length > 0) {
+      panicMutedNodesRef.current.forEach((media) => {
+        try {
+          media.muted = false;
+        } catch {}
+      });
+      panicMutedNodesRef.current = [];
+      document.querySelectorAll('iframe').forEach((frame) => {
+        try {
+          frame.contentWindow?.postMessage({ type: 'CENTRALTOK_VOLUME', volume: 0.85, muted: false }, '*');
+        } catch {}
+      });
+    }
+  }, [panicMode]);
+
   if (showSiteShutdown) {
     return (
       <div className="fixed inset-0 z-[3400] flex flex-col bg-black text-white overflow-hidden select-none">
@@ -768,6 +870,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   <X size={14} />
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setShowCommandSearch(true)}
+                className="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-200/80 dark:bg-zinc-800 text-[10px] font-mono font-bold text-zinc-500 dark:text-zinc-400 hover:text-purple-500 dark:hover:text-purple-300 border border-zinc-300/60 dark:border-zinc-700/70 shrink-0 cursor-pointer transition-colors"
+                title="Quick Command Search (Press / or Ctrl+K)"
+              >
+                <Command size={10} />
+                <span>/</span>
+              </button>
               <div className="w-px h-4 bg-zinc-300 dark:bg-zinc-700 mx-2" />
               <button type="submit" className="text-zinc-400 hover:text-purple-500 dark:hover:text-purple-300 p-1 transition-colors">
                 <Search size={17} />
@@ -1031,6 +1142,34 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   {qualityMode === 'low' ? 'Low' : 'High'}
                 </span>
               </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => togglePanicMode()}
+                  className="flex-1 flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold text-xs transition-colors cursor-pointer"
+                  title="Instant Classroom cover + mute (Press ` or Tab)"
+                >
+                  <span className="flex items-center gap-2">
+                    <BookOpen size={14} className="text-emerald-500" />
+                    <span>Boss Key</span>
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-zinc-500 dark:text-zinc-400">
+                    {panicKeyMode === 'both' ? '` / Tab' : panicKeyMode === 'backquote' ? '`' : 'Tab'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const order: ('both' | 'backquote' | 'tab')[] = ['both', 'backquote', 'tab'];
+                    const next = order[(order.indexOf(panicKeyMode) + 1) % order.length];
+                    setPanicKeyMode(next);
+                  }}
+                  className="px-2.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-[10px] font-bold text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+                  title="Cycle Boss Key shortcut (` / Tab)"
+                >
+                  Key
+                </button>
+              </div>
               <div className="flex flex-wrap gap-x-2 gap-y-1">
                 <span className="hover:underline cursor-pointer">About</span>
                 <span className="hover:underline cursor-pointer">Newsroom</span>
@@ -1354,6 +1493,21 @@ export function Layout({ children }: { children: React.ReactNode }) {
           onClose={() => setShowQualityModal(false)}
         />
       )}
+      <CommandSearchModal
+        isOpen={showCommandSearch && !panicMode && !isIntro}
+        onClose={() => setShowCommandSearch(false)}
+        currentUserHandle={currentUser?.handle}
+        theme={theme}
+        qualityMode={qualityMode}
+        onToggleTheme={toggleTheme}
+        onOpenQualityModal={() => setShowQualityModal(true)}
+        onTriggerBossKey={() => setPanicMode(true)}
+      />
+      <BossKeyClassroomCover
+        isOpen={panicMode}
+        panicKeyMode={panicKeyMode}
+        onDismiss={() => setPanicMode(false)}
+      />
     </div>
   );
 }
@@ -2870,5 +3024,351 @@ function SiteUpdateLogModal({
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+type CommandEntry = {
+  id: string;
+  label: string;
+  subtitle: string;
+  section: 'Navigation' | 'Quick Actions' | 'Games & Apps';
+  icon?: string;
+  run: () => void;
+};
+
+function CommandSearchModal({
+  isOpen,
+  onClose,
+  currentUserHandle,
+  theme,
+  qualityMode,
+  onToggleTheme,
+  onOpenQualityModal,
+  onTriggerBossKey,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  currentUserHandle?: string;
+  theme: 'light' | 'dark';
+  qualityMode: 'low' | 'high' | null;
+  onToggleTheme: () => void;
+  onOpenQualityModal: () => void;
+  onTriggerBossKey: () => void;
+}) {
+  const navigate = useNavigate();
+  const [query, setQuery] = useState('');
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setQuery('');
+      setSelectedIndex(0);
+      setTimeout(() => inputRef.current?.focus(), 20);
+    }
+  }, [isOpen]);
+
+  const entries: CommandEntry[] = React.useMemo(() => {
+    const navEntries: CommandEntry[] = [
+      { id: 'nav-home', label: 'For You Feed', subtitle: 'Watch trending short videos', section: 'Navigation', run: () => navigate('/') },
+      { id: 'nav-explore', label: 'Explore', subtitle: 'Discover creators and channels', section: 'Navigation', run: () => navigate('/explore') },
+      { id: 'nav-games', label: 'The Playground (Games & Apps)', subtitle: 'Browse 70+ instant games and apps', section: 'Navigation', run: () => navigate('/games-apps') },
+      { id: 'nav-movies', label: 'Galaxy Movies', subtitle: 'Stream movies & TV shows', section: 'Navigation', run: () => navigate('/games-apps?play=cinema') },
+      { id: 'nav-music', label: 'Galaxy Music', subtitle: 'Listen to tracks & playlists', section: 'Navigation', run: () => navigate('/games-apps?play=central-music') },
+      { id: 'nav-messages', label: 'Messages & Group Chats', subtitle: 'Direct messages, voice & video calls', section: 'Navigation', run: () => navigate('/messages') },
+      { id: 'nav-upload', label: 'Upload Studio', subtitle: 'Share a video or 24h story', section: 'Navigation', run: () => navigate('/upload') },
+      ...(currentUserHandle
+        ? [{ id: 'nav-profile', label: 'My Profile', subtitle: `@${currentUserHandle}`, section: 'Navigation' as const, run: () => navigate(`/profile/${currentUserHandle}`) }]
+        : []),
+    ];
+
+    const actionEntries: CommandEntry[] = [
+      { id: 'act-boss', label: 'Activate Boss Key (Classroom Cover)', subtitle: 'Instant Classroom screen & mute · Shortcut: ` or Tab', section: 'Quick Actions', run: onTriggerBossKey },
+      { id: 'act-theme', label: `Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Theme`, subtitle: 'Update appearance immediately', section: 'Quick Actions', run: onToggleTheme },
+      { id: 'act-quality', label: 'Quality Mode (Wiggy Physics)', subtitle: `Currently ${qualityMode === 'low' ? 'Low Quality' : 'High Quality'}`, section: 'Quick Actions', run: onOpenQualityModal },
+    ];
+
+    const catalogEntries: CommandEntry[] = [...APPS, ...GAMES].map((item) => ({
+      id: `play-${item.id}`,
+      label: item.title,
+      subtitle: `${item.category}${item.creator ? ` · ${item.creator}` : ''}`,
+      section: 'Games & Apps',
+      icon: item.icon,
+      run: () => navigate(`/games-apps?play=${encodeURIComponent(item.id)}`),
+    }));
+
+    const q = query.trim().toLowerCase();
+    const all = [...navEntries, ...actionEntries, ...catalogEntries];
+    if (!q) return all.slice(0, 18);
+    return all
+      .filter((entry) =>
+        entry.label.toLowerCase().includes(q) ||
+        entry.subtitle.toLowerCase().includes(q) ||
+        entry.section.toLowerCase().includes(q)
+      )
+      .slice(0, 24);
+  }, [query, currentUserHandle, theme, qualityMode, navigate, onToggleTheme, onOpenQualityModal, onTriggerBossKey]);
+
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [query]);
+
+  const executeEntry = (entry: CommandEntry) => {
+    onClose();
+    entry.run();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onClose();
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSelectedIndex((prev) => (entries.length ? (prev + 1) % entries.length : 0));
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSelectedIndex((prev) => (entries.length ? (prev - 1 + entries.length) % entries.length : 0));
+      return;
+    }
+    if (e.key === 'Enter' && entries[selectedIndex]) {
+      e.preventDefault();
+      executeEntry(entries[selectedIndex]);
+    }
+  };
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="command-search-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          onClick={onClose}
+          className="fixed inset-0 z-[2750] flex items-start justify-center pt-[10vh] px-4 bg-black/70 backdrop-blur-md"
+        >
+          <motion.div
+            key="command-search-dialog"
+            initial={{ opacity: 0, scale: 0.96, y: -12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: -8 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={handleKeyDown}
+            className="w-full max-w-xl rounded-2xl bg-[#111116] border border-white/15 shadow-[0_28px_80px_rgba(0,0,0,0.75)] text-zinc-100 overflow-hidden"
+          >
+            <div className="flex items-center gap-3 px-4 py-3.5 border-b border-white/10">
+              <Search size={18} className="text-zinc-400 shrink-0" />
+              <input
+                ref={inputRef}
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Jump to a game, movie, page, or quick action..."
+                className="flex-1 bg-transparent text-sm text-white placeholder:text-zinc-500 outline-none select-text cursor-text"
+              />
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-2 py-1 rounded-md bg-white/[0.06] hover:bg-white/10 text-[10px] font-mono text-zinc-400 cursor-pointer"
+              >
+                ESC
+              </button>
+            </div>
+
+            <div className="max-h-[55vh] overflow-y-auto p-2 space-y-1">
+              {entries.length === 0 ? (
+                <div className="py-12 text-center text-xs text-zinc-500">
+                  No matching games, pages, or actions found for &ldquo;{query}&rdquo;.
+                </div>
+              ) : (
+                entries.map((entry, idx) => {
+                  const isSelected = idx === selectedIndex;
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onMouseEnter={() => setSelectedIndex(idx)}
+                      onClick={() => executeEntry(entry)}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-white/10 text-white'
+                          : 'text-zinc-300 hover:bg-white/[0.05]'
+                      }`}
+                    >
+                      {entry.icon ? (
+                        <img
+                          src={entry.icon}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="w-9 h-9 rounded-lg object-cover bg-zinc-800 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-9 h-9 rounded-lg bg-white/[0.06] border border-white/10 flex items-center justify-center text-zinc-300 shrink-0">
+                          {entry.section === 'Quick Actions' ? <Zap size={16} /> : <Compass size={16} />}
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold truncate">{entry.label}</span>
+                          <span className="text-[10px] text-zinc-500 shrink-0">{entry.section}</span>
+                        </div>
+                        <p className="text-xs text-zinc-400 truncate">{entry.subtitle}</p>
+                      </div>
+                      {isSelected && (
+                        <CornerDownLeft size={14} className="text-zinc-400 shrink-0" />
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="px-4 py-2.5 border-t border-white/10 bg-black/30 flex items-center justify-between text-[11px] text-zinc-500">
+              <span>Use ↑ ↓ to navigate · Enter to open</span>
+              <span className="font-mono">/ or Ctrl+K</span>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+const CLASSROOM_MOCK_COURSES = [
+  {
+    name: 'AP Computer Science A',
+    section: 'Period 2 · Room 214',
+    teacher: 'Mr. Harrison',
+    color: 'from-[#1967d2] to-[#174ea6]',
+    assignment: 'Due tomorrow · Unit 6 Arrays Practice FRQ',
+  },
+  {
+    name: 'AP World History: Modern',
+    section: 'Period 3 · Room 108',
+    teacher: 'Ms. Alvarez',
+    color: 'from-[#137333] to-[#0d652d]',
+    assignment: 'Due Friday · Industrialization DBQ Outline',
+  },
+  {
+    name: 'Honors Biology',
+    section: 'Period 5 · Lab B',
+    teacher: 'Dr. Patel',
+    color: 'from-[#007b83] to-[#005960]',
+    assignment: 'Due Thursday · Cellular Respiration Lab Notes',
+  },
+  {
+    name: 'Algebra II Honors',
+    section: 'Period 6 · Room 304',
+    teacher: 'Mrs. Chen',
+    color: 'from-[#e37400] to-[#b06000]',
+    assignment: 'Posted today · Polynomial Factoring Set #4',
+  },
+];
+
+function BossKeyClassroomCover({
+  isOpen,
+  panicKeyMode,
+  onDismiss,
+}: {
+  isOpen: boolean;
+  panicKeyMode: 'both' | 'backquote' | 'tab';
+  onDismiss: () => void;
+}) {
+  if (!isOpen) return null;
+
+  const shortcutText =
+    panicKeyMode === 'both' ? '` or Tab' : panicKeyMode === 'backquote' ? '`' : 'Tab';
+
+  return (
+    <div
+      className="fixed inset-0 z-[99999] bg-white text-[#3c4043] overflow-y-auto select-none flex flex-col font-sans"
+      role="dialog"
+      aria-label="Home - Classroom"
+    >
+      {/* Clean Classroom Top Bar */}
+      <header className="h-16 px-4 sm:px-6 border-b border-[#e0e0e0] bg-white flex items-center justify-between shrink-0 sticky top-0 z-10">
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="p-2 rounded-full hover:bg-[#f1f3f4] text-[#5f6368] cursor-pointer"
+            title={`Press ${shortcutText} or click to return`}
+          >
+            <Menu size={22} />
+          </button>
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-6 rounded bg-[#0f9d58] border-2 border-[#f4b400] flex items-center justify-center text-white text-xs font-bold">
+              C
+            </div>
+            <span className="text-[20px] font-normal text-[#5f6368] tracking-tight">
+              Classroom
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="p-2 rounded-full hover:bg-[#f1f3f4] text-[#5f6368] cursor-pointer"
+            title="Create or join a class"
+          >
+            <Plus size={20} />
+          </button>
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="p-2 rounded-full hover:bg-[#f1f3f4] text-[#5f6368] cursor-pointer"
+            title="Google apps"
+          >
+            <LayoutGrid size={19} />
+          </button>
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="w-8 h-8 rounded-full bg-[#1967d2] text-white text-xs font-semibold flex items-center justify-center cursor-pointer"
+            title={`Return (${shortcutText})`}
+          >
+            S
+          </button>
+        </div>
+      </header>
+
+      {/* Main Classroom Grid */}
+      <main className="flex-1 p-6 sm:p-8 max-w-[1280px] w-full mx-auto">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          {CLASSROOM_MOCK_COURSES.map((course) => (
+            <div
+              key={course.name}
+              className="rounded-lg border border-[#dadce0] bg-white overflow-hidden hover:shadow-md transition-shadow flex flex-col h-[270px]"
+            >
+              <div className={`h-24 p-4 bg-gradient-to-br ${course.color} text-white flex flex-col justify-between`}>
+                <div className="min-w-0">
+                  <p className="text-lg font-medium truncate leading-snug">{course.name}</p>
+                  <p className="text-xs opacity-90 truncate">{course.section}</p>
+                </div>
+                <p className="text-xs opacity-90 truncate">{course.teacher}</p>
+              </div>
+              <div className="flex-1 p-4 flex flex-col justify-between text-xs text-[#5f6368]">
+                <div>
+                  <p className="font-medium text-[#3c4043] mb-1">Upcoming</p>
+                  <p className="leading-relaxed">{course.assignment}</p>
+                </div>
+                <div className="pt-3 border-t border-[#f1f3f4] flex items-center justify-between text-[11px] text-[#80868b]">
+                  <span>Stream · Classwork</span>
+                  <span>View all</span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </main>
+    </div>
   );
 }

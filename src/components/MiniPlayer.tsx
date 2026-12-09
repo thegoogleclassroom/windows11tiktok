@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { motion, AnimatePresence, useDragControls } from 'motion/react';
+import { motion, AnimatePresence, useDragControls, useMotionValue, animate } from 'motion/react';
 import {
   Maximize2,
   X,
@@ -21,16 +21,26 @@ import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../store';
 import YouTube, { YouTubePlayer } from 'react-youtube';
 
+type SnapCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+
 export function MiniPlayer() {
   const {
     miniPlayerActive,
     setMiniPlayerActive,
     miniPlayerUrl,
     miniPlayerTitle,
+    qualityMode,
   } = useAppStore();
+  const isLowQuality = qualityMode === 'low';
   const navigate = useNavigate();
 
   const [size, setSize] = useState<'mini' | 'medium' | 'expanded'>('mini');
+  const [corner, setCorner] = useState<SnapCorner>('bottom-right');
+  const [snapTick, setSnapTick] = useState(0);
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 720,
+  }));
   const [isTucked, setIsTucked] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
@@ -40,6 +50,8 @@ export function MiniPlayer() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const initialTimerRef = useRef<number | null>(null);
   const dragControls = useDragControls();
+  const mvX = useMotionValue(Math.max(16, (typeof window !== 'undefined' ? window.innerWidth : 1280) - 424));
+  const mvY = useMotionValue(Math.max(16, (typeof window !== 'undefined' ? window.innerHeight : 720) - 249));
 
   // Reset state & briefly preview controls when miniplayer opens or URL changes
   useEffect(() => {
@@ -105,6 +117,75 @@ export function MiniPlayer() {
     }
     setIsHovered(false);
   }, []);
+
+  // Track viewport size cleanly so corner-snap coordinates remain in bounds
+  useEffect(() => {
+    const onResize = () => {
+      setViewport({ w: window.innerWidth, h: window.innerHeight });
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const currentDims = (() => {
+    if (isTucked) return { width: 60, height: 120 };
+    switch (size) {
+      case 'expanded':
+        return { width: Math.min(640, Math.max(280, viewport.w - 32)), height: Math.min(360, Math.max(160, viewport.h - 48)) };
+      case 'medium':
+        return { width: Math.min(520, Math.max(260, viewport.w - 32)), height: Math.min(292, Math.max(150, viewport.h - 48)) };
+      default:
+        return { width: Math.min(400, Math.max(240, viewport.w - 32)), height: Math.min(225, Math.max(140, viewport.h - 48)) };
+    }
+  })();
+
+  const getCornerTarget = useCallback(
+    (c: SnapCorner, d: { width: number; height: number }, vp: { w: number; h: number }, tucked: boolean) => {
+      const margin = 24;
+      const isRight = c.endsWith('right');
+      const isBottom = c.startsWith('bottom');
+      const maxX = Math.max(12, vp.w - d.width - margin);
+      const maxY = Math.max(12, vp.h - d.height - margin);
+      const baseX = isRight ? maxX : margin;
+      const baseY = isBottom ? maxY : margin;
+      if (tucked) {
+        return {
+          x: isRight ? vp.w - d.width + 18 : -18,
+          y: baseY,
+        };
+      }
+      return { x: baseX, y: baseY };
+    },
+    []
+  );
+
+  // Spring-snap to the active corner when opening, resizing, tucking, resizing window, or ending drag
+  useEffect(() => {
+    if (!miniPlayerActive) return;
+    const target = getCornerTarget(corner, currentDims, viewport, isTucked);
+    const transition = isLowQuality
+      ? { duration: 0 }
+      : { type: 'spring' as const, stiffness: 320, damping: 28, mass: 0.9 };
+    const cx = animate(mvX, target.x, transition);
+    const cy = animate(mvY, target.y, transition);
+    return () => {
+      cx.stop();
+      cy.stop();
+    };
+  }, [miniPlayerActive, corner, currentDims.width, currentDims.height, viewport.w, viewport.h, isTucked, snapTick, isLowQuality, getCornerTarget, mvX, mvY]);
+
+  const handleDragEnd = useCallback(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const isRight = centerX >= viewport.w / 2;
+    const isBottom = centerY >= viewport.h / 2;
+    const nextCorner: SnapCorner = `${isBottom ? 'bottom' : 'top'}-${isRight ? 'right' : 'left'}`;
+    setCorner(nextCorner);
+    setSnapTick((t) => t + 1);
+  }, [viewport.w, viewport.h]);
 
   if (!miniPlayerActive) return null;
 
@@ -172,7 +253,8 @@ export function MiniPlayer() {
     }
   };
 
-  const dims = getDimensions();
+  const dims = currentDims;
+  const isRightCorner = corner.endsWith('right');
 
   return (
     <AnimatePresence>
@@ -183,31 +265,41 @@ export function MiniPlayer() {
         onPointerMove={() => setIsHovered(true)}
         onPointerLeave={handlePointerLeave}
         onTouchStart={() => setIsHovered(true)}
-        initial={{ opacity: 0, scale: 0.8, y: 100, filter: 'blur(20px)' }}
+        style={{ x: mvX, y: mvY }}
+        initial={{ opacity: 0, scale: 0.82 }}
         animate={{
           opacity: 1,
           scale: 1,
-          y: 0,
-          x: isTucked ? 30 : 0,
-          filter: 'blur(0px)',
           width: dims.width,
           height: dims.height,
-          borderRadius: isTucked ? '12px' : '24px',
+          borderRadius: isTucked ? '14px' : '24px',
         }}
-        exit={{ opacity: 0, scale: 0.5, y: 100, filter: 'blur(20px)' }}
+        exit={{ opacity: 0, scale: 0.7 }}
         drag={!isTucked}
         dragControls={dragControls}
         dragListener={false}
         dragMomentum={false}
-        transition={{ type: 'spring', damping: 25, stiffness: 150 }}
-        className={`miniplayer-shell fixed bottom-6 right-6 z-[2000] overflow-hidden shadow-[0_40px_100px_-12px_rgba(0,0,0,0.8)] border border-white/15 backdrop-blur-[30px] bg-black/95 saturate-150 group transition-all duration-300 ${
+        dragElastic={0.14}
+        dragConstraints={{
+          left: 12,
+          right: Math.max(12, viewport.w - dims.width - 12),
+          top: 12,
+          bottom: Math.max(12, viewport.h - dims.height - 12),
+        }}
+        onDragEnd={handleDragEnd}
+        transition={isLowQuality ? { duration: 0 } : { type: 'spring', damping: 26, stiffness: 280 }}
+        className={`miniplayer-shell fixed top-0 left-0 z-[2000] overflow-hidden shadow-[0_40px_100px_-12px_rgba(0,0,0,0.8)] border border-white/15 backdrop-blur-[30px] bg-black/95 saturate-150 group ${
           isTucked ? 'cursor-pointer hover:scale-105' : 'p-[2px]'
         }`}
         onClick={() => isTucked && setIsTucked(false)}
       >
         {isTucked ? (
           <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-pink-600 to-indigo-600">
-            <ChevronLeft size={24} className="text-white animate-pulse" />
+            {isRightCorner ? (
+              <ChevronLeft size={24} className="text-white animate-pulse" />
+            ) : (
+              <ChevronRight size={24} className="text-white animate-pulse" />
+            )}
             <div className="w-1 h-12 bg-white/30 rounded-full" />
           </div>
         ) : (

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Play, Pause, SkipForward, SkipBack, X, Music, Disc } from 'lucide-react';
+import { Play, Pause, SkipForward, SkipBack, X, Disc } from 'lucide-react';
+import { useAppStore } from '../store';
 
 interface TrackInfo {
   title: string;
@@ -11,7 +12,16 @@ interface TrackInfo {
   duration: number;
 }
 
+const EQ_BARS = [
+  { delay: '0ms', height: '14px' },
+  { delay: '160ms', height: '18px' },
+  { delay: '320ms', height: '12px' },
+  { delay: '90ms', height: '16px' },
+];
+
 export function GlobalMusicBubble() {
+  const { qualityMode } = useAppStore();
+  const isLowQuality = qualityMode === 'low';
   const [track, setTrack] = useState<TrackInfo | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isVisible, setIsVisible] = useState(true);
@@ -58,6 +68,8 @@ export function GlobalMusicBubble() {
     return `${m}:${sc < 10 ? '0' : ''}${sc}`;
   };
 
+  const eqActive = track.isPlaying && !isLowQuality;
+
   return (
     <div className="fixed top-4 right-4 z-[9999]">
       <AnimatePresence mode="wait">
@@ -70,21 +82,38 @@ export function GlobalMusicBubble() {
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={() => setIsExpanded(true)}
-            className="flex items-center gap-3 bg-zinc-900/80 dark:bg-black/80 backdrop-blur-xl border border-cyan-500/30 p-2 pr-4 rounded-full shadow-2xl shadow-cyan-500/20 cursor-pointer group"
+            className="flex items-center gap-3 bg-zinc-900/85 dark:bg-black/85 backdrop-blur-xl border border-cyan-500/30 p-2 pr-4 rounded-full shadow-2xl shadow-cyan-500/20 cursor-pointer group"
           >
-            <div className="relative w-10 h-10 rounded-full overflow-hidden border border-cyan-500/40">
+            <div className="relative w-10 h-10 rounded-full overflow-hidden border border-cyan-500/40 shrink-0">
               {track.artwork ? (
-                <img src={track.artwork} alt="" className="w-full h-full object-cover animate-spin-slow" style={{ animationDuration: track.isPlaying ? '10s' : '0s' }} />
+                <img
+                  src={track.artwork}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover animate-spin-slow"
+                  style={{ animationDuration: eqActive ? '10s' : '0s' }}
+                />
               ) : (
                 <div className="w-full h-full bg-cyan-950 flex items-center justify-center text-cyan-400">
                   <Disc size={20} />
                 </div>
               )}
-              {track.isPlaying && (
-                <div className="absolute inset-0 bg-cyan-500/20 flex items-center justify-center backdrop-blur-[1px]">
-                  <div className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
-                </div>
-              )}
+              <div className="absolute inset-0 bg-black/45 flex items-center justify-center gap-[2px]">
+                {EQ_BARS.map((bar, i) => (
+                  <span
+                    key={i}
+                    className={`w-[2.5px] rounded-full ${
+                      eqActive
+                        ? 'gt-eq-bar bg-cyan-300'
+                        : 'gt-eq-bar-paused bg-cyan-300/60'
+                    }`}
+                    style={{
+                      height: bar.height,
+                      animationDelay: bar.delay,
+                    }}
+                  />
+                ))}
+              </div>
             </div>
             <div className="max-w-[120px] sm:max-w-[160px] text-left">
               <p className="text-xs font-bold text-white truncate">{track.title || 'Galaxy Music'}</p>
@@ -120,7 +149,22 @@ export function GlobalMusicBubble() {
             <div className="relative z-10">
               <div className="flex justify-between items-center mb-5">
                 <div className="flex items-center gap-2">
-                  <Music size={16} className="text-fuchsia-400 animate-pulse" />
+                  <div className="flex items-end gap-[2px] h-4">
+                    {EQ_BARS.map((bar, i) => (
+                      <span
+                        key={i}
+                        className={`w-[2.5px] rounded-full ${
+                          eqActive
+                            ? 'gt-eq-bar bg-fuchsia-400'
+                            : 'gt-eq-bar-paused bg-fuchsia-400/60'
+                        }`}
+                        style={{
+                          height: bar.height,
+                          animationDelay: bar.delay,
+                        }}
+                      />
+                    ))}
+                  </div>
                   <span className="text-xs font-extrabold uppercase tracking-widest text-fuchsia-400">Galaxy Music</span>
                 </div>
                 <button 

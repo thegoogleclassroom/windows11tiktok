@@ -42,6 +42,11 @@ type AppState = {
   setSelectedCameraId: (id: string) => void;
   listenAlongHostId: string | null;
   setListenAlongHostId: (id: string | null) => void;
+  panicMode: boolean;
+  setPanicMode: (val: boolean) => void;
+  togglePanicMode: () => void;
+  panicKeyMode: 'both' | 'backquote' | 'tab';
+  setPanicKeyMode: (mode: 'both' | 'backquote' | 'tab') => void;
 };
 
 const StoreContext = createContext<AppState | null>(null);
@@ -60,6 +65,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isCalling, setIsCalling] = useState(false);
   const [callData, setCallData] = useState<{ user: User; type: 'voice' | 'video' } | null>(null);
   const [listenAlongHostId, setListenAlongHostId] = useState<string | null>(null);
+  const [panicMode, setPanicMode] = useState(false);
+  const [panicKeyMode, setPanicKeyModeState] = useState<'both' | 'backquote' | 'tab'>(() => {
+    try {
+      const saved = localStorage.getItem('ct_panic_key_mode');
+      if (saved === 'backquote' || saved === 'tab' || saved === 'both') return saved;
+    } catch {}
+    return 'both';
+  });
+  const setPanicKeyMode = (mode: 'both' | 'backquote' | 'tab') => {
+    setPanicKeyModeState(mode);
+    try {
+      localStorage.setItem('ct_panic_key_mode', mode);
+    } catch {}
+  };
+  const togglePanicMode = () => setPanicMode((prev) => !prev);
   const [selectedCameraId, setSelectedCameraIdState] = useState<string>(() => {
     return localStorage.getItem('preferredCameraId') || '';
   });
@@ -277,7 +297,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectedCameraId,
       setSelectedCameraId,
       listenAlongHostId,
-      setListenAlongHostId
+      setListenAlongHostId,
+      panicMode,
+      setPanicMode,
+      togglePanicMode,
+      panicKeyMode,
+      setPanicKeyMode
     }}>
       {children}
     </StoreContext.Provider>
