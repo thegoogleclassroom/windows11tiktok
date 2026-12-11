@@ -47,6 +47,8 @@ type AppState = {
   togglePanicMode: () => void;
   panicKeyMode: 'both' | 'backquote' | 'tab';
   setPanicKeyMode: (mode: 'both' | 'backquote' | 'tab') => void;
+  isStoryModeFullscreen: boolean;
+  setIsStoryModeFullscreen: (val: boolean) => void;
 };
 
 const StoreContext = createContext<AppState | null>(null);
@@ -66,6 +68,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [callData, setCallData] = useState<{ user: User; type: 'voice' | 'video' } | null>(null);
   const [listenAlongHostId, setListenAlongHostId] = useState<string | null>(null);
   const [panicMode, setPanicMode] = useState(false);
+  const [isStoryModeFullscreen, setIsStoryModeFullscreen] = useState(false);
   const [panicKeyMode, setPanicKeyModeState] = useState<'both' | 'backquote' | 'tab'>(() => {
     try {
       const saved = localStorage.getItem('ct_panic_key_mode');
@@ -123,6 +126,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [qualityMode]);
 
   useEffect(() => {
+    if (!isGameActive && isStoryModeFullscreen) {
+      setIsStoryModeFullscreen(false);
+    }
+  }, [isGameActive, isStoryModeFullscreen]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('story-mode-fullscreen', isStoryModeFullscreen);
+    return () => {
+      document.documentElement.classList.remove('story-mode-fullscreen');
+    };
+  }, [isStoryModeFullscreen]);
+
+  useEffect(() => {
+    if (isStoryModeFullscreen) {
+      return;
+    }
+
     let unsubscribe: (() => void) | undefined;
     let fallbackPoll: ReturnType<typeof setInterval> | undefined;
     let stallAssist: ReturnType<typeof setTimeout> | undefined;
@@ -245,7 +265,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       document.removeEventListener('visibilitychange', onReconnectOrFocus);
       if (unsubscribe) unsubscribe();
     };
-  }, []);
+  }, [isStoryModeFullscreen]);
 
   const handleSetUser = (user: User | null) => {
     setCurrentUser(user);
@@ -302,7 +322,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setPanicMode,
       togglePanicMode,
       panicKeyMode,
-      setPanicKeyMode
+      setPanicKeyMode,
+      isStoryModeFullscreen,
+      setIsStoryModeFullscreen
     }}>
       {children}
     </StoreContext.Provider>

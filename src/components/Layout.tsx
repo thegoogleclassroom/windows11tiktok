@@ -5,7 +5,7 @@ import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { useAppStore } from '../store';
 import { AuthModal } from './AuthModal';
 import { MiniPlayer } from './MiniPlayer';
-import { saveReports, getMessages, getUsers, getSuggestedUsers, getUser, getCachedUserById, getNotifications, markNotificationAsRead, subscribeToNotifications, saveGameData, getGameData, subscribeToIncomingCalls, subscribeToMessages, updateUser, updateUserActivity, requestCentralProVerification, updateUserListeningState, subscribeToUserDoc, isQuotaBlocked, subscribeToAppSettings, GlobalAppSettings, isFirebasePartShutDown, FIREBASE_OUTAGE_MESSAGE } from '../lib/db';
+import { saveReports, getMessages, getUsers, getSuggestedUsers, getUser, getCachedUserById, getNotifications, markNotificationAsRead, subscribeToNotifications, saveGameData, getGameData, subscribeToIncomingCalls, subscribeToMessages, updateUser, updateUserActivity, updateUserGame, requestCentralProVerification, updateUserListeningState, subscribeToUserDoc, isQuotaBlocked, subscribeToAppSettings, GlobalAppSettings, isFirebasePartShutDown, FIREBASE_OUTAGE_MESSAGE } from '../lib/db';
 import { playNotificationSound, isUserOnline } from '../lib/utils';
 import { TradientInfoModal } from './TradientInfoModal';
 import { HolographicBadge, CentralProBadge } from './UIPolish';
@@ -54,7 +54,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
     setPanicMode,
     togglePanicMode,
     panicKeyMode,
-    setPanicKeyMode
+    setPanicKeyMode,
+    isStoryModeFullscreen,
+    setIsStoryModeFullscreen
   } = useAppStore();
   const [showCommandSearch, setShowCommandSearch] = useState(false);
   const [showSupportModal, setShowSupportModal] = useState(false);
@@ -109,11 +111,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const soundRef = useRef<string>(currentUser?.notificationSound || localStorage.getItem('ct_notif_sound') || 'chime');
 
   useEffect(() => {
+    if (isStoryModeFullscreen) return;
     const unsub = subscribeToAppSettings((settings) => {
       setGlobalAppSettings(settings);
     });
     return () => unsub();
-  }, []);
+  }, [isStoryModeFullscreen]);
 
   useEffect(() => {
     const activeDnd = currentUser?.dndEnabled !== undefined ? currentUser.dndEnabled : (localStorage.getItem('ct_dnd_enabled') === 'true');
@@ -141,10 +144,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
+    if (isStoryModeFullscreen || suggestedUsers.length > 0) return;
     getSuggestedUsers(4).then(users => {
       setSuggestedUsers(users);
     }).catch(() => {});
-  }, []);
+  }, [isStoryModeFullscreen, suggestedUsers.length]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -196,7 +200,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const lastActivityWriteRef = useRef<number>(0);
   const latestInteractionRef = useRef<{ at: number; action: string }>({ at: 0, action: 'Browsing' });
   useEffect(() => {
-    if (!currentUser?.id) return;
+    if (!currentUser?.id || isStoryModeFullscreen) return;
     const uid = currentUser.id;
     const storageKey = `ct_last_active_write_${uid}`;
     try {
@@ -269,10 +273,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
       window.removeEventListener('touchstart', onUserInteract);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [currentUser?.id, location.pathname]);
+  }, [currentUser?.id, location.pathname, isStoryModeFullscreen]);
 
   useEffect(() => {
-    if (!currentUser) {
+    if (!currentUser || isStoryModeFullscreen) {
+      setActiveIncomingCall(null);
       return;
     }
 
@@ -365,9 +370,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
       unsubscribe();
       unsubCalls();
     };
-  }, [currentUser?.id]);
+  }, [currentUser?.id, isStoryModeFullscreen]);
 
   useEffect(() => {
+    if (isStoryModeFullscreen) return;
     const handleMessage = async (event: MessageEvent) => {
       // Basic validation for type
       if (!event.data || typeof event.data !== 'object') return;
@@ -387,7 +393,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [currentUser?.id]);
+  }, [currentUser?.id, isStoryModeFullscreen]);
 
   // Sync current user's GalaxyMusic state to Firestore efficiently (no per-second write spam)
   const lastSyncedListeningRef = useRef<{
@@ -400,7 +406,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   } | null>(null);
 
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || isStoryModeFullscreen) return;
 
     const syncLocalTrackToFirestore = async () => {
       if (isQuotaBlocked()) return;
@@ -510,14 +516,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
       window.removeEventListener('storage', handleStorage);
       clearInterval(interval);
     };
-  }, [currentUser?.id, currentUser?.showActivityStatus, currentUser?.isGhostMode]);
+  }, [currentUser?.id, currentUser?.showActivityStatus, currentUser?.isGhostMode, isStoryModeFullscreen]);
 
   // Listen Along synchronization when following a host's GalaxyMusic session
   const lastHostSyncSigRef = useRef<string>('');
   useEffect(() => {
-    if (!listenAlongHostId) {
-      setListenAlongHost(null);
-      lastHostSyncSigRef.current = '';
+    if (!listenAlongHostId || isStoryModeFullscreen) {
+      if (!listenAlongHostId) {
+        setListenAlongHost(null);
+        lastHostSyncSigRef.current = '';
+      }
       return;
     }
 
@@ -550,7 +558,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     });
 
     return () => unsub();
-  }, [listenAlongHostId]);
+  }, [listenAlongHostId, isStoryModeFullscreen]);
 
   const handleSupportMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -676,12 +684,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const isOwnerAdminBypass =
     currentUser?.role === 'owner' && location.pathname.startsWith('/admin');
   const showSiteShutdown =
+    !isStoryModeFullscreen &&
     (shutdownMode === 'invited' || shutdownMode === 'full') &&
     !isInvitedUnlocked &&
     !isOwnerAdminBypass;
 
   useEffect(() => {
-    if (isIntro || showSiteShutdown || isGameActive || updateLogSessionDismissed) {
+    if (isIntro || showSiteShutdown || isGameActive || isStoryModeFullscreen || updateLogSessionDismissed) {
       return;
     }
     try {
@@ -695,10 +704,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
       setShowUpdateLogModal(true);
     }, 220);
     return () => clearTimeout(timer);
-  }, [isIntro, showSiteShutdown, isGameActive, updateLogSessionDismissed]);
+  }, [isIntro, showSiteShutdown, isGameActive, isStoryModeFullscreen, updateLogSessionDismissed]);
 
   // Global Boss Key (` or Tab) & Command Search (Ctrl+K / /) keyboard shortcuts
   useEffect(() => {
+    if (isStoryModeFullscreen) return;
     const isTypingElement = (el: Element | null): boolean => {
       if (!el) return false;
       const tag = el.tagName;
@@ -749,7 +759,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     return () => {
       window.removeEventListener('keydown', handleGlobalShortcuts, { capture: true });
     };
-  }, [panicMode, panicKeyMode, isGameActive, togglePanicMode]);
+  }, [panicMode, panicKeyMode, isGameActive, isStoryModeFullscreen, togglePanicMode]);
 
   // Mute media elements and pause Galaxy Music while Boss Key is active
   const panicMutedNodesRef = useRef<HTMLMediaElement[]>([]);
@@ -812,13 +822,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 overflow-hidden transition-colors">
-      <GitHubUpdateBanner />
-      <BookmarkBanner />
-      <AnnouncementBanner />
+    <div className={isStoryModeFullscreen ? 'flex flex-col h-screen bg-black text-zinc-50 overflow-hidden' : 'flex flex-col h-screen bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 overflow-hidden transition-colors'}>
+      {!isStoryModeFullscreen && <GitHubUpdateBanner />}
+      {!isStoryModeFullscreen && <BookmarkBanner />}
+      {!isStoryModeFullscreen && <AnnouncementBanner />}
 
       {/* GalaxyTok V3 Desktop Top Navigation Header */}
-      {!isIntro && (
+      {!isIntro && !isStoryModeFullscreen && (
         <header className="hidden md:flex items-center justify-between px-6 py-2.5 border-b border-zinc-200/80 dark:border-purple-500/20 bg-white/95 dark:bg-[#090714]/90 backdrop-blur-xl shrink-0 z-40">
           {/* GalaxyTok V3 Cosmic Infinity Logo */}
           <Link to="/" className="flex items-center gap-2.5 group select-none">
@@ -978,7 +988,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       {/* Main Body: Desktop Sidebar + Content */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* Sidebar - Desktop */}
-        {!isIntro && (
+        {!isIntro && !isStoryModeFullscreen && (
           <motion.div 
             id="desktop-sidebar"
             aria-hidden={isGameActive}
@@ -1187,32 +1197,66 @@ export function Layout({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Main Content */}
-        <main id="main-content" className={`flex-1 min-h-0 relative h-full max-h-full overflow-hidden flex justify-center transition-all duration-500 ${isGameActive ? 'pl-0' : ''}`}>
+        <main id="main-content" className={`flex-1 min-h-0 relative h-full max-h-full overflow-hidden flex justify-center ${isStoryModeFullscreen ? '' : 'transition-all duration-500'} ${isGameActive ? 'pl-0' : ''}`}>
           {children}
         </main>
       </div>
 
-      <MiniPlayer />
+      {!isStoryModeFullscreen && <MiniPlayer />}
 
       {messageToast && (
-        <button 
-          onClick={() => { navigate(`/messages/${messageToast.handle}`); setMessageToast(null); }} 
-          className="fixed top-6 left-1/2 -translate-x-1/2 z-[1000] flex items-center gap-4 rounded-2xl bg-white dark:bg-zinc-900 border border-pink-200 dark:border-pink-800 px-5 py-4 shadow-[0_20px_50px_rgba(0,0,0,0.3)] animate-in slide-in-from-top-10 transition-transform hover:scale-105 active:scale-95"
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            if (document.fullscreenElement) {
+              void document.exitFullscreen().catch(() => {});
+            }
+            setIsStoryModeFullscreen(false);
+            if (isGameActive) {
+              setIsGameActive(false);
+              setActiveGameUrl('');
+              setActiveGameTitle(null);
+              if (currentUser) {
+                void updateUserGame(currentUser.id, null).catch(() => {});
+              }
+            }
+            navigate(`/messages/${messageToast.handle}`);
+            setMessageToast(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              (e.currentTarget as HTMLDivElement).click();
+            }
+          }}
+          className="fixed top-6 left-1/2 -translate-x-1/2 z-[2500] flex items-center gap-4 rounded-2xl bg-white dark:bg-zinc-900 border border-pink-200 dark:border-pink-800 pl-5 pr-3 py-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.45)] cursor-pointer transition-transform hover:scale-[1.03] active:scale-95"
         >
-          <div className="relative">
-            <img src={messageToast.avatarUrl || undefined} alt="" className="w-12 h-12 rounded-full bg-zinc-200 dark:bg-zinc-800 border-2 border-pink-500 object-cover" />
-            <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-pink-600 rounded-full border-2 border-white dark:border-zinc-900" />
+          <div className="relative shrink-0">
+            <img src={messageToast.avatarUrl || undefined} alt="" className="w-11 h-11 rounded-full bg-zinc-200 dark:bg-zinc-800 border-2 border-pink-500 object-cover" />
+            <div className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-pink-600 rounded-full border-2 border-white dark:border-zinc-900" />
           </div>
-          <div className="text-left">
-            <strong className="block text-zinc-900 dark:text-white font-black tracking-tight">{messageToast.username}</strong>
+          <div className="text-left pr-2">
+            <strong className="block text-sm text-zinc-900 dark:text-white font-black tracking-tight">{messageToast.username}</strong>
             <span className="text-xs font-bold text-zinc-500 flex items-center gap-1">
-              <MessageSquare size={10} className="text-pink-600" /> New message received
+              <MessageSquare size={10} className="text-pink-600" /> New message received · Click to open
             </span>
           </div>
-        </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMessageToast(null);
+            }}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0"
+            aria-label="Dismiss message notification"
+          >
+            <X size={16} />
+          </button>
+        </div>
       )}
 
-      {rewardToast && (
+      {!isStoryModeFullscreen && rewardToast && (
         <div className={`fixed top-6 left-1/2 -translate-x-1/2 z-[1000] w-[94%] max-w-sm flex flex-col gap-3 rounded-2xl ${rewardToast.isImportant ? 'bg-indigo-700' : 'bg-indigo-600'} text-white p-4 shadow-[0_20px_50px_rgba(79,70,229,0.3)] animate-in slide-in-from-top-10 duration-500 border border-white/20`}>
           <div className="flex items-center gap-4">
             <div className="relative shrink-0">
@@ -1258,10 +1302,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <TradientInfoModal isOpen={showTradientInfo} onClose={() => setShowTradientInfo(false)} />
+      {!isStoryModeFullscreen && <TradientInfoModal isOpen={showTradientInfo} onClose={() => setShowTradientInfo(false)} />}
 
       {/* Staff Intercom DM Toast */}
-      {intercomToast && (
+      {!isStoryModeFullscreen && intercomToast && (
         <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[1005] w-[94%] max-w-md bg-zinc-950 text-white border border-emerald-500 rounded-2xl p-4 shadow-[0_20px_50px_rgba(16,185,129,0.35)] animate-in slide-in-from-top-10 flex items-center gap-3.5">
           <div className="w-11 h-11 rounded-2xl bg-emerald-600 flex items-center justify-center shrink-0 text-white shadow-lg">
             <MessageCircle size={22} />
@@ -1298,7 +1342,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       )}
       
       {/* Mobile Bottom Nav */}
-      {!isIntro && (
+      {!isIntro && !isStoryModeFullscreen && (
         <motion.div 
           id="mobile-bottom-nav"
           aria-hidden={isGameActive}
@@ -1344,26 +1388,28 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </motion.div>
       )}
       
-      {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
+      {!isStoryModeFullscreen && showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
       
-      {showVerificationModal && currentUser && (
+      {!isStoryModeFullscreen && showVerificationModal && currentUser && (
         <VerificationModal 
           user={currentUser} 
           onClose={() => setShowVerificationModal(false)} 
         />
       )}
 
-      <AnimatePresence>
-        {activeIncomingCall && (
-          <IncomingCallModal 
-            call={activeIncomingCall} 
-            onClose={() => setActiveIncomingCall(null)} 
-          />
-        )}
-      </AnimatePresence>
+      {!isStoryModeFullscreen && (
+        <AnimatePresence>
+          {activeIncomingCall && (
+            <IncomingCallModal 
+              call={activeIncomingCall} 
+              onClose={() => setActiveIncomingCall(null)} 
+            />
+          )}
+        </AnimatePresence>
+      )}
 
       {/* Support Modal */}
-      {showSupportModal && (
+      {!isStoryModeFullscreen && showSupportModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
           <div className="bg-white dark:bg-zinc-900 rounded-2xl w-full max-w-md p-6 shadow-2xl border border-zinc-200 dark:border-zinc-800">
             <div className="flex justify-between items-center mb-6">
@@ -1431,7 +1477,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       )}
-      {listenAlongHostId && listenAlongHost?.listeningState && (
+      {!isStoryModeFullscreen && listenAlongHostId && listenAlongHost?.listeningState && (
         <div className="fixed bottom-20 md:bottom-4 left-4 z-[1600] flex items-center gap-3 bg-zinc-950/90 backdrop-blur-xl border border-cyan-500/40 text-white px-3.5 py-2.5 rounded-2xl shadow-2xl shadow-cyan-500/20 max-w-xs">
           <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center shrink-0 animate-spin-sideways">
             <Disc size={16} className="text-white" />
@@ -1471,43 +1517,49 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       )}
-      <GlobalMusicBubble />
-      <IframeDomainNotice />
-      <CentralProModal isOpen={showCentralProModal} onClose={() => setShowCentralProModal(false)} />
-      <SiteUpdateLogModal
-        isOpen={showUpdateLogModal && !isIntro && !showSiteShutdown && !isGameActive}
-        onContinue={(hideForToday) => {
-          if (hideForToday) {
-            try {
-              localStorage.setItem(UPDATE_LOG_STORAGE_KEY, getLocalUpdateDayKey());
-            } catch {}
-          }
-          setUpdateLogSessionDismissed(true);
-          setShowUpdateLogModal(false);
-        }}
-      />
-      {!isIntro && showQualityModal && (
+      {!isStoryModeFullscreen && <GlobalMusicBubble />}
+      {!isStoryModeFullscreen && <IframeDomainNotice />}
+      {!isStoryModeFullscreen && <CentralProModal isOpen={showCentralProModal} onClose={() => setShowCentralProModal(false)} />}
+      {!isStoryModeFullscreen && (
+        <SiteUpdateLogModal
+          isOpen={showUpdateLogModal && !isIntro && !showSiteShutdown && !isGameActive}
+          onContinue={(hideForToday) => {
+            if (hideForToday) {
+              try {
+                localStorage.setItem(UPDATE_LOG_STORAGE_KEY, getLocalUpdateDayKey());
+              } catch {}
+            }
+            setUpdateLogSessionDismissed(true);
+            setShowUpdateLogModal(false);
+          }}
+        />
+      )}
+      {!isIntro && !isStoryModeFullscreen && showQualityModal && (
         <QualityComparisonModal
           currentMode={qualityMode}
           onSelect={(mode) => setQualityMode(mode)}
           onClose={() => setShowQualityModal(false)}
         />
       )}
-      <CommandSearchModal
-        isOpen={showCommandSearch && !panicMode && !isIntro}
-        onClose={() => setShowCommandSearch(false)}
-        currentUserHandle={currentUser?.handle}
-        theme={theme}
-        qualityMode={qualityMode}
-        onToggleTheme={toggleTheme}
-        onOpenQualityModal={() => setShowQualityModal(true)}
-        onTriggerBossKey={() => setPanicMode(true)}
-      />
-      <BossKeyClassroomCover
-        isOpen={panicMode}
-        panicKeyMode={panicKeyMode}
-        onDismiss={() => setPanicMode(false)}
-      />
+      {!isStoryModeFullscreen && (
+        <CommandSearchModal
+          isOpen={showCommandSearch && !panicMode && !isIntro}
+          onClose={() => setShowCommandSearch(false)}
+          currentUserHandle={currentUser?.handle}
+          theme={theme}
+          qualityMode={qualityMode}
+          onToggleTheme={toggleTheme}
+          onOpenQualityModal={() => setShowQualityModal(true)}
+          onTriggerBossKey={() => setPanicMode(true)}
+        />
+      )}
+      {!isStoryModeFullscreen && (
+        <BossKeyClassroomCover
+          isOpen={panicMode}
+          panicKeyMode={panicKeyMode}
+          onDismiss={() => setPanicMode(false)}
+        />
+      )}
     </div>
   );
 }

@@ -144,7 +144,7 @@ function IframeOnlyNoticeScreen() {
 }
 
 function AuthWrapper({ children }: { children: React.ReactNode }) {
-  const { currentUser, qualityMode } = useAppStore();
+  const { currentUser, qualityMode, isStoryModeFullscreen } = useAppStore();
   const isIframeBlocked = useIframeCheck();
 
   if (isIframeBlocked) {
@@ -159,11 +159,11 @@ function AuthWrapper({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <MotionConfig reducedMotion={qualityMode === 'low' ? 'always' : 'never'}>
+    <MotionConfig reducedMotion={qualityMode === 'low' || isStoryModeFullscreen ? 'always' : 'never'}>
       {children}
-      <InterestsModal />
-      <GlobalStoryViewer />
-      <CallOverlay />
+      {!isStoryModeFullscreen && <InterestsModal />}
+      {!isStoryModeFullscreen && <GlobalStoryViewer />}
+      {!isStoryModeFullscreen && <CallOverlay />}
     </MotionConfig>
   );
 }
