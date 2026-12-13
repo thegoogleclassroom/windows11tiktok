@@ -56,7 +56,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
     panicKeyMode,
     setPanicKeyMode,
     isStoryModeFullscreen,
-    setIsStoryModeFullscreen
+    setIsStoryModeFullscreen,
+    setIsWindows11Covering
   } = useAppStore();
   const [showCommandSearch, setShowCommandSearch] = useState(false);
   const [showSupportModal, setShowSupportModal] = useState(false);
@@ -107,6 +108,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
   });
   const [showUpdateLogModal, setShowUpdateLogModal] = useState(false);
   const [updateLogSessionDismissed, setUpdateLogSessionDismissed] = useState(false);
+  const [win11StaffBypass, setWin11StaffBypass] = useState(false);
+  const [win11MenuOpen, setWin11MenuOpen] = useState(false);
+  const win11MenuRef = useRef<HTMLDivElement | null>(null);
   const dndRef = useRef(dndEnabled);
   const soundRef = useRef<string>(currentUser?.notificationSound || localStorage.getItem('ct_notif_sound') || 'chime');
 
@@ -673,6 +677,48 @@ export function Layout({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const isStaffOrOwner = currentUser?.role === 'staff' || currentUser?.role === 'owner';
+  const isWindows11GlobalActive = Boolean(globalAppSettings?.windows11Mode);
+  const showWindows11Screen =
+    !isStoryModeFullscreen &&
+    isWindows11GlobalActive &&
+    !(isStaffOrOwner && win11StaffBypass);
+
+  useEffect(() => {
+    setIsWindows11Covering(showWindows11Screen);
+    return () => setIsWindows11Covering(false);
+  }, [showWindows11Screen, setIsWindows11Covering]);
+
+  useEffect(() => {
+    if (!isWindows11GlobalActive || !isStaffOrOwner) {
+      setWin11StaffBypass(false);
+      setWin11MenuOpen(false);
+    }
+  }, [isWindows11GlobalActive, isStaffOrOwner]);
+
+  useEffect(() => {
+    if (!win11MenuOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (win11MenuRef.current && !win11MenuRef.current.contains(e.target as Node)) {
+        setWin11MenuOpen(false);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setWin11MenuOpen(false);
+    };
+    const handleWindowBlur = () => {
+      setWin11MenuOpen(false);
+    };
+    window.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleEscape);
+    window.addEventListener('blur', handleWindowBlur);
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleEscape);
+      window.removeEventListener('blur', handleWindowBlur);
+    };
+  }, [win11MenuOpen]);
+
   const shutdownMode = globalAppSettings?.siteShutdownMode || 'off';
   const shutdownPin = globalAppSettings?.siteShutdownPin || '';
   const shutdownStamp = globalAppSettings?.siteShutdownAt || 0;
@@ -685,12 +731,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
     currentUser?.role === 'owner' && location.pathname.startsWith('/admin');
   const showSiteShutdown =
     !isStoryModeFullscreen &&
+    !showWindows11Screen &&
     (shutdownMode === 'invited' || shutdownMode === 'full') &&
     !isInvitedUnlocked &&
     !isOwnerAdminBypass;
 
   useEffect(() => {
-    if (isIntro || showSiteShutdown || isGameActive || isStoryModeFullscreen || updateLogSessionDismissed) {
+    if (isIntro || showSiteShutdown || showWindows11Screen || isGameActive || isStoryModeFullscreen || updateLogSessionDismissed) {
       return;
     }
     try {
@@ -704,11 +751,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
       setShowUpdateLogModal(true);
     }, 220);
     return () => clearTimeout(timer);
-  }, [isIntro, showSiteShutdown, isGameActive, isStoryModeFullscreen, updateLogSessionDismissed]);
+  }, [isIntro, showSiteShutdown, showWindows11Screen, isGameActive, isStoryModeFullscreen, updateLogSessionDismissed]);
 
   // Global Boss Key (` or Tab) & Command Search (Ctrl+K / /) keyboard shortcuts
   useEffect(() => {
-    if (isStoryModeFullscreen) return;
+    if (isStoryModeFullscreen || showWindows11Screen) return;
     const isTypingElement = (el: Element | null): boolean => {
       if (!el) return false;
       const tag = el.tagName;
@@ -759,7 +806,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     return () => {
       window.removeEventListener('keydown', handleGlobalShortcuts, { capture: true });
     };
-  }, [panicMode, panicKeyMode, isGameActive, isStoryModeFullscreen, togglePanicMode]);
+  }, [panicMode, panicKeyMode, isGameActive, isStoryModeFullscreen, showWindows11Screen, togglePanicMode]);
 
   // Mute media elements and pause Galaxy Music while Boss Key is active
   const panicMutedNodesRef = useRef<HTMLMediaElement[]>([]);
@@ -801,6 +848,51 @@ export function Layout({ children }: { children: React.ReactNode }) {
       });
     }
   }, [panicMode]);
+
+  if (showWindows11Screen) {
+    return (
+      <div className="fixed inset-0 z-[999990] bg-black overflow-hidden">
+        <iframe
+          src="https://zevrobloxdoors2.github.io/Windows11-Unblocked/"
+          className="w-full h-full border-none block"
+          allow="fullscreen; autoplay; clipboard-write; encrypted-media; gamepad"
+          allowFullScreen
+          title="Windows 11"
+        />
+        {isStaffOrOwner && (
+          <div ref={win11MenuRef} className="fixed top-3 left-3 z-[999999] select-none">
+            <button
+              type="button"
+              onClick={() => setWin11MenuOpen((prev) => !prev)}
+              aria-label="Staff switch menu"
+              aria-expanded={win11MenuOpen}
+              className="w-9 h-9 rounded-lg bg-zinc-950/80 hover:bg-zinc-900 backdrop-blur-md border border-white/20 shadow-lg flex flex-col items-center justify-center gap-[4px] transition-all cursor-pointer"
+              title="Staff Menu"
+            >
+              <span className="w-4 h-[2px] rounded-full bg-white block" />
+              <span className="w-4 h-[2px] rounded-full bg-white block" />
+              <span className="w-4 h-[2px] rounded-full bg-white block" />
+            </button>
+            {win11MenuOpen && (
+              <div className="mt-2 w-56 rounded-xl bg-zinc-950/95 backdrop-blur-xl border border-white/15 shadow-2xl p-1.5 text-white">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWin11MenuOpen(false);
+                    setWin11StaffBypass(true);
+                  }}
+                  className="w-full px-3 py-2.5 rounded-lg text-left text-xs font-bold bg-gradient-to-r from-purple-600/85 to-pink-600/85 hover:from-purple-500 hover:to-pink-500 text-white transition-all flex items-center justify-between cursor-pointer"
+                >
+                  <span>Switch back to GalaxyTok</span>
+                  <CornerDownLeft size={14} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (showSiteShutdown) {
     return (
@@ -1559,6 +1651,20 @@ export function Layout({ children }: { children: React.ReactNode }) {
           panicKeyMode={panicKeyMode}
           onDismiss={() => setPanicMode(false)}
         />
+      )}
+      {!isStoryModeFullscreen && isStaffOrOwner && isWindows11GlobalActive && win11StaffBypass && (
+        <button
+          type="button"
+          onClick={() => {
+            setWin11MenuOpen(false);
+            setWin11StaffBypass(false);
+          }}
+          className="fixed bottom-20 md:bottom-4 right-4 z-[2400] px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-lg shadow-sky-600/30 border border-sky-400/40 flex items-center gap-2 transition-all cursor-pointer"
+          title="Return to Windows 11 Mode view"
+        >
+          <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse" />
+          <span>Back to Windows 11</span>
+        </button>
       )}
     </div>
   );

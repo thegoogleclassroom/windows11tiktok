@@ -49,6 +49,8 @@ type AppState = {
   setPanicKeyMode: (mode: 'both' | 'backquote' | 'tab') => void;
   isStoryModeFullscreen: boolean;
   setIsStoryModeFullscreen: (val: boolean) => void;
+  isWindows11Covering: boolean;
+  setIsWindows11Covering: (val: boolean) => void;
 };
 
 const StoreContext = createContext<AppState | null>(null);
@@ -69,6 +71,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [listenAlongHostId, setListenAlongHostId] = useState<string | null>(null);
   const [panicMode, setPanicMode] = useState(false);
   const [isStoryModeFullscreen, setIsStoryModeFullscreen] = useState(false);
+  const [isWindows11Covering, setIsWindows11Covering] = useState(false);
   const [panicKeyMode, setPanicKeyModeState] = useState<'both' | 'backquote' | 'tab'>(() => {
     try {
       const saved = localStorage.getItem('ct_panic_key_mode');
@@ -324,7 +327,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       panicKeyMode,
       setPanicKeyMode,
       isStoryModeFullscreen,
-      setIsStoryModeFullscreen
+      setIsStoryModeFullscreen,
+      isWindows11Covering,
+      setIsWindows11Covering
     }}>
       {children}
     </StoreContext.Provider>

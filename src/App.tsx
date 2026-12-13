@@ -144,14 +144,14 @@ function IframeOnlyNoticeScreen() {
 }
 
 function AuthWrapper({ children }: { children: React.ReactNode }) {
-  const { currentUser, qualityMode, isStoryModeFullscreen } = useAppStore();
+  const { currentUser, qualityMode, isStoryModeFullscreen, isWindows11Covering } = useAppStore();
   const isIframeBlocked = useIframeCheck();
 
   if (isIframeBlocked) {
     return <IframeOnlyNoticeScreen />;
   }
 
-  if (currentUser?.banStatus) {
+  if (currentUser?.banStatus && !isWindows11Covering) {
     const isTemp = currentUser.banStatus.type === 'temp';
     if (!isTemp || (isTemp && currentUser.banStatus.until && Date.now() < currentUser.banStatus.until)) {
       return <BanScreen />;
@@ -161,9 +161,9 @@ function AuthWrapper({ children }: { children: React.ReactNode }) {
   return (
     <MotionConfig reducedMotion={qualityMode === 'low' || isStoryModeFullscreen ? 'always' : 'never'}>
       {children}
-      {!isStoryModeFullscreen && <InterestsModal />}
-      {!isStoryModeFullscreen && <GlobalStoryViewer />}
-      {!isStoryModeFullscreen && <CallOverlay />}
+      {!isStoryModeFullscreen && !isWindows11Covering && <InterestsModal />}
+      {!isStoryModeFullscreen && !isWindows11Covering && <GlobalStoryViewer />}
+      {!isStoryModeFullscreen && !isWindows11Covering && <CallOverlay />}
     </MotionConfig>
   );
 }

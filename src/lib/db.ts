@@ -2675,6 +2675,8 @@ export interface GlobalAppSettings {
   siteShutdownMode?: 'off' | 'invited' | 'full';
   siteShutdownPin?: string;
   siteShutdownAt?: number;
+  windows11Mode?: boolean;
+  windows11UpdatedAt?: number;
   firebaseShutdownEnabled?: boolean;
   firebaseDisabledParts?: Partial<Record<FirebaseFeatureKey, boolean>>;
 }
@@ -2687,6 +2689,8 @@ const getDefaultAppSettings = (): GlobalAppSettings => ({
   siteShutdownMode: 'off',
   siteShutdownPin: '',
   siteShutdownAt: 0,
+  windows11Mode: false,
+  windows11UpdatedAt: 0,
   firebaseShutdownEnabled: false,
   firebaseDisabledParts: {}
 });
@@ -2761,6 +2765,7 @@ export const saveAppSettings = async (settings: Partial<GlobalAppSettings> & { u
     'gamesAppsCrashed',
     'siteShutdownMode',
     'siteShutdownPin',
+    'windows11Mode',
     'firebaseShutdownEnabled',
   ];
   for (const key of topKeys) {

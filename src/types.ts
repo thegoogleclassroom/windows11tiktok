@@ -1,4 +1,16 @@
 // Touch
+export type AdminTabKey =
+  | 'reports'
+  | 'users'
+  | 'appeals'
+  | 'centralpro'
+  | 'logs'
+  | 'announcements'
+  | 'verification'
+  | 'suggestions'
+  | 'settings'
+  | 'analytics';
+
 export type User = {
   id: string;
   email: string;
@@ -12,6 +24,7 @@ export type User = {
   isPrivate: boolean;
   deviceId?: string;
   role?: 'user' | 'staff' | 'owner';
+  adminAllowedTabs?: AdminTabKey[];
   interests?: string[];
   badges?: string[];
   currentGame?: string;

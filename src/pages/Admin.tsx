@@ -1,19 +1,43 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../store';
-import { getUsers, getUsersFresh, getReports, saveReports, resolveReport, getAppeals, saveAppeals, getAuditLogs, saveAuditLogs, addAuditLog, saveUsers, updateUser, banUserStrict, unbanUserStrict, getVideos, saveVideos, getAppSettings, saveAppSettings, subscribeToAppSettings, GlobalAppSettings, FirebaseFeatureKey, FIREBASE_FEATURE_PARTS, FIREBASE_OUTAGE_MESSAGE, saveNotifications, addNotifications, getNotifications, getAnnouncements, saveAnnouncement, deleteAnnouncement, subscribeToAnnouncements, subscribeToVerificationRequests, voteOnVerificationRequest, updateVerificationRequestStatus, updateUserVerificationStatus, subscribeToSuggestions, getVerificationRequests, updateDoc, doc, db, wipeUserFromSystem, getCentralProRequests, approveCentralProPayment, declineCentralProPayment, updateReportIntercom, isReadQuotaBlocked } from '../lib/db';
+import { getUsers, getUsersFresh, getReports, saveReports, resolveReport, getAppeals, saveAppeals, getAuditLogs, saveAuditLogs, addAuditLog, saveUsers, updateUser, banUserStrict, unbanUserStrict, getVideos, saveVideos, getAppSettings, getCachedAppSettings, saveAppSettings, subscribeToAppSettings, GlobalAppSettings, FirebaseFeatureKey, FIREBASE_FEATURE_PARTS, FIREBASE_OUTAGE_MESSAGE, saveNotifications, addNotifications, getNotifications, getAnnouncements, saveAnnouncement, deleteAnnouncement, subscribeToAnnouncements, subscribeToVerificationRequests, voteOnVerificationRequest, updateVerificationRequestStatus, updateUserVerificationStatus, subscribeToSuggestions, getVerificationRequests, updateDoc, doc, db, wipeUserFromSystem, getCentralProRequests, approveCentralProPayment, declineCentralProPayment, updateReportIntercom, isReadQuotaBlocked } from '../lib/db';
 import { setDoc } from 'firebase/firestore';
-import { User, Report, Appeal, AuditLog, Video, AppNotification, Announcement, VerificationRequest, AppSuggestion, CentralProRequest } from '../types';
-import { ShieldAlert, AlertTriangle, Users, FileText, CheckCircle, XCircle, Trash2, Ban, Search, Filter, RotateCcw, Loader2, Power, Gamepad2, Settings, Megaphone, Plus, Calendar, Palette, Maximize, Target, Layout as LayoutIcon, Ghost, X, Lightbulb, UserCheck, HelpCircle, Rocket, MessageCircle, Lock, Unlock, Volume2, VolumeX, Copy, Check, Eye, EyeOff, Database, Send, ExternalLink } from 'lucide-react';
+import { User, AdminTabKey, Report, Appeal, AuditLog, Video, AppNotification, Announcement, VerificationRequest, AppSuggestion, CentralProRequest } from '../types';
+import { ShieldAlert, AlertTriangle, Users, FileText, CheckCircle, XCircle, Trash2, Ban, Search, Filter, RotateCcw, Loader2, Power, Gamepad2, Settings, Megaphone, Plus, Calendar, Palette, Maximize, Target, Layout as LayoutIcon, Ghost, X, Lightbulb, UserCheck, HelpCircle, Rocket, MessageCircle, Lock, Unlock, Volume2, VolumeX, Copy, Check, Eye, EyeOff, Database, Send, ExternalLink, Monitor, Sliders } from 'lucide-react';
 import { getDeviceId, resolveJoinTimestamp, formatJoinDate, formatLastActive, isUserOnline } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 import { GAMES, APPS } from '../data/games';
 import { ResponsiveContainer, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, PieChart, Pie, Cell, AreaChart, Area } from 'recharts';
 
+const ADMIN_PAGE_OPTIONS: { id: AdminTabKey; label: string; description: string }[] = [
+  { id: 'reports', label: 'Reports', description: 'Review video reports, support tickets, and Intercom DMs' },
+  { id: 'users', label: 'Users', description: 'View user list, online status, bans, and renames' },
+  { id: 'appeals', label: 'Appeals', description: 'Review ban and video removal appeals' },
+  { id: 'centralpro', label: 'GalaxyPro', description: 'Approve or decline GalaxyPro payment requests' },
+  { id: 'logs', label: 'Logs', description: 'View audit and update logs' },
+  { id: 'announcements', label: 'Announcements', description: 'Create and manage global or targeted banners' },
+  { id: 'verification', label: 'Verification', description: 'Review and vote on student verification requests' },
+  { id: 'suggestions', label: 'Suggestions', description: 'Review user ideas for new games and apps' },
+  { id: 'settings', label: 'Settings', description: 'Global app settings, outages, shutdowns & Windows 11 mode' },
+  { id: 'analytics', label: 'Analytics', description: 'Platform KPIs, engagement charts & JSON export' },
+];
+
+const DEFAULT_STAFF_TABS: AdminTabKey[] = ['reports', 'users', 'appeals', 'centralpro'];
+
+const getEffectiveAdminTabs = (user: User | null | undefined): AdminTabKey[] => {
+  if (!user) return [];
+  if (user.role === 'owner') return ADMIN_PAGE_OPTIONS.map((p) => p.id);
+  if (user.role === 'staff') {
+    return Array.isArray(user.adminAllowedTabs) ? user.adminAllowedTabs : DEFAULT_STAFF_TABS;
+  }
+  return [];
+};
+
 export function Admin() {
-  const { currentUser } = useAppStore();
+  const { currentUser, setCurrentUser } = useAppStore();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'reports' | 'users' | 'appeals' | 'logs' | 'announcements' | 'verification' | 'centralpro' | 'suggestions' | 'settings' | 'analytics'>('reports');
+  const [activeTab, setActiveTab] = useState<AdminTabKey>('reports');
   const [reportFilter, setReportFilter] = useState<'pending' | 'intercom' | 'all'>('pending');
   
   const [reports, setReports] = useState<Report[]>([]);
@@ -164,9 +188,14 @@ export function Admin() {
     siteShutdownMode: 'off',
     siteShutdownPin: '',
     siteShutdownAt: 0,
+    windows11Mode: false,
+    windows11UpdatedAt: 0,
     firebaseShutdownEnabled: false,
     firebaseDisabledParts: {}
   });
+  const [staffPermModalUser, setStaffPermModalUser] = useState<User | null>(null);
+  const [staffPermDraft, setStaffPermDraft] = useState<AdminTabKey[]>([]);
+  const [staffPermSaving, setStaffPermSaving] = useState(false);
   const [selectedShutdownMode, setSelectedShutdownMode] = useState<'invited' | 'full'>('invited');
   const [invitePinDraft, setInvitePinDraft] = useState('');
   const [showInvitePin, setShowInvitePin] = useState(false);
@@ -239,6 +268,16 @@ export function Admin() {
   
   const isOwner = currentUser?.role === 'owner';
   const isMod = isOwner || currentUser?.role === 'staff';
+  const allowedTabs = getEffectiveAdminTabs(currentUser);
+  const allowedTabsKey = allowedTabs.join(',');
+  const canAccessTab = (tab: AdminTabKey) => isOwner || allowedTabs.includes(tab);
+
+  useEffect(() => {
+    if (!isMod) return;
+    if (allowedTabs.length > 0 && !allowedTabs.includes(activeTab)) {
+      setActiveTab(allowedTabs[0]);
+    }
+  }, [isMod, allowedTabsKey, activeTab]);
 
   const [isRefreshingCP, setIsRefreshingCP] = useState(false);
   const [isRefreshingUsers, setIsRefreshingUsers] = useState(false);
@@ -303,7 +342,7 @@ export function Admin() {
     setAnnouncements(anns);
     setVerificationRequests(verifs);
     setCentralProRequests(cpreqs);
-    if (isOwner) {
+    if (isOwner || allowedTabs.includes('settings')) {
       const settings = await getAppSettings();
       setAppSettings(settings);
       if (settings.siteShutdownMode === 'invited' || settings.siteShutdownMode === 'full') {
@@ -433,10 +472,14 @@ export function Admin() {
       const unsubAnn = subscribeToAnnouncements(setAnnouncements);
       const unsubVerif = subscribeToVerificationRequests(setVerificationRequests);
       const unsubSugg = subscribeToSuggestions(setSuggestions);
+      const unsubSettings = subscribeToAppSettings((settings) => {
+        setAppSettings(settings);
+      });
       return () => {
         unsubAnn();
         unsubVerif();
         unsubSugg();
+        unsubSettings();
       };
     }
   }, [isMod]);
@@ -801,7 +844,7 @@ export function Admin() {
   };
 
   const toggleCache = async () => {
-    if (!isOwner) return;
+    if (!canAccessTab('settings')) return;
     const newSettings = { ...appSettings, useCache: !appSettings.useCache };
     setAppSettings(newSettings);
     await saveAppSettings(newSettings);
@@ -809,7 +852,7 @@ export function Admin() {
   };
 
   const updateApiIndex = async (index: number) => {
-    if (!isOwner) return;
+    if (!canAccessTab('settings')) return;
     const newSettings = { ...appSettings, youtubeApiKeyIndex: index };
     setAppSettings(newSettings);
     await saveAppSettings(newSettings);
@@ -817,7 +860,7 @@ export function Admin() {
   };
 
   const toggleFirebaseShutdownEnabled = async () => {
-    if (!isOwner) return;
+    if (!canAccessTab('settings')) return;
     const nextEnabled = !appSettings.firebaseShutdownEnabled;
     const newSettings: GlobalAppSettings = {
       ...appSettings,
@@ -829,7 +872,7 @@ export function Admin() {
   };
 
   const toggleFirebasePart = async (partKey: FirebaseFeatureKey) => {
-    if (!isOwner) return;
+    if (!canAccessTab('settings')) return;
     const currentParts = { ...(appSettings.firebaseDisabledParts || {}) };
     const nextVal = !currentParts[partKey];
     currentParts[partKey] = nextVal;
@@ -844,7 +887,7 @@ export function Admin() {
   };
 
   const setAllFirebaseParts = async (disableAll: boolean) => {
-    if (!isOwner) return;
+    if (!canAccessTab('settings')) return;
     const nextParts: Partial<Record<FirebaseFeatureKey, boolean>> = {};
     FIREBASE_FEATURE_PARTS.forEach(p => {
       nextParts[p.key] = disableAll;
@@ -876,7 +919,7 @@ export function Admin() {
   };
 
   const handleCrashAction = (type: 'server' | 'games', currentStatus: boolean) => {
-    if (!isOwner) return;
+    if (!canAccessTab('settings')) return;
     setPinInput('');
     setPinError(false);
     crashTargetRef.current = type;
@@ -904,7 +947,7 @@ export function Admin() {
   };
 
   const handleSiteShutdownApply = (mode: 'invited' | 'full') => {
-    if (!isOwner) return;
+    if (!canAccessTab('settings')) return;
     if (mode === 'invited' && !invitePinDraft.trim()) {
       setSiteShutdownError('Please enter or generate an Invite PIN / Password for invited users.');
       return;
@@ -936,7 +979,7 @@ export function Admin() {
   };
 
   const handleSiteRestore = () => {
-    if (!isOwner) return;
+    if (!canAccessTab('settings')) return;
     setSiteShutdownError('');
     setPinInput('');
     setPinError(false);
@@ -955,6 +998,67 @@ export function Admin() {
         await logAction('site_restore', 'system', 'Restored entire site online');
       }
     });
+  };
+
+  const handleWindows11ModeToggle = (nextEnabled: boolean) => {
+    if (!canAccessTab('settings')) return;
+    setPinInput('');
+    setPinError(false);
+    setPinModal({
+      isOpen: true,
+      title: nextEnabled ? 'Activate Windows 11 Mode' : 'Deactivate Windows 11 Mode',
+      action: async () => {
+        const latestSettings = getCachedAppSettings();
+        const nextSettings: GlobalAppSettings = {
+          ...latestSettings,
+          ...appSettings,
+          windows11Mode: nextEnabled,
+          windows11UpdatedAt: Date.now()
+        };
+        setAppSettings(nextSettings);
+        await saveAppSettings(nextSettings);
+        await logAction(
+          'windows11_mode_toggle',
+          'system',
+          `${nextEnabled ? 'Activated' : 'Deactivated'} Windows 11 Mode globally`
+        );
+      }
+    });
+  };
+
+  const openStaffPermModal = (staffUser: User) => {
+    if (!isOwner) return;
+    setStaffPermModalUser(staffUser);
+    setStaffPermDraft(getEffectiveAdminTabs(staffUser));
+  };
+
+  const handleSaveStaffPermissions = async () => {
+    if (!isOwner || !staffPermModalUser) return;
+    setStaffPermSaving(true);
+    try {
+      const orderedTabs = ADMIN_PAGE_OPTIONS
+        .map((p) => p.id)
+        .filter((id) => staffPermDraft.includes(id));
+      await updateUser(staffPermModalUser.id, { adminAllowedTabs: orderedTabs });
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === staffPermModalUser.id ? { ...u, adminAllowedTabs: orderedTabs } : u
+        )
+      );
+      if (currentUser?.id === staffPermModalUser.id) {
+        setCurrentUser({ ...currentUser, adminAllowedTabs: orderedTabs });
+      }
+      await logAction(
+        'update_staff_pages',
+        staffPermModalUser.id,
+        `Updated Admin Panel pages for @${staffPermModalUser.handle}: ${orderedTabs.length > 0 ? orderedTabs.join(', ') : 'none'}`
+      );
+      setStaffPermModalUser(null);
+    } catch (err) {
+      console.error('Failed to update staff page permissions:', err);
+    } finally {
+      setStaffPermSaving(false);
+    }
   };
 
   useEffect(() => {
@@ -1008,19 +1112,20 @@ export function Admin() {
         </div>
 
         <div className="flex gap-2 mb-6 border-b border-zinc-200 dark:border-zinc-800 overflow-x-auto pb-2">
-          {['reports', 'users', 'appeals', 'centralpro', 'logs', 'announcements', 'verification', 'suggestions', 'settings', 'analytics'].map(tab => {
-            const isVisible = tab === 'centralpro' ? isMod : (((tab !== 'logs' && tab !== 'announcements' && tab !== 'verification' && tab !== 'suggestions' && tab !== 'settings' && tab !== 'analytics') || isOwner));
+          {ADMIN_PAGE_OPTIONS.map(tabOpt => {
+            const tab = tabOpt.id;
+            const isVisible = canAccessTab(tab);
             const pendingCpCount = centralProRequests.filter(r => r.status === 'pending').length;
             if (!isVisible) return null;
             return (
               <button 
                 key={tab}
-                onClick={() => setActiveTab(tab as any)}
+                onClick={() => setActiveTab(tab)}
                 className={`px-6 py-3 font-semibold rounded-t-lg transition-colors capitalize whitespace-nowrap flex items-center gap-2 ${
                   activeTab === tab ? 'bg-zinc-200 dark:bg-zinc-800 text-pink-600' : 'hover:bg-zinc-100 dark:hover:bg-zinc-900'
                 }`}
               >
-                <span>{tab === 'centralpro' ? 'GalaxyPro' : tab}</span>
+                <span>{tabOpt.label}</span>
                 {tab === 'centralpro' && pendingCpCount > 0 && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-cyan-500 text-black animate-pulse">
                     {pendingCpCount}
@@ -1032,8 +1137,15 @@ export function Admin() {
         </div>
 
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 shadow-sm min-h-[500px]">
-          
-          {activeTab === 'reports' && (
+          {allowedTabs.length === 0 && (
+            <div className="py-24 text-center text-zinc-500">
+              <Lock size={44} className="mx-auto mb-3 opacity-30" />
+              <p className="font-bold text-lg text-zinc-700 dark:text-zinc-200">No Admin Pages Assigned</p>
+              <p className="text-xs mt-1">Ask an owner to enable specific admin panel pages for your staff account.</p>
+            </div>
+          )}
+
+          {activeTab === 'reports' && canAccessTab('reports') && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <h2 className="text-xl font-bold">Reports & Support</h2>
@@ -1190,7 +1302,7 @@ export function Admin() {
             </div>
           )}
 
-          {activeTab === 'users' && (() => {
+          {activeTab === 'users' && canAccessTab('users') && (() => {
             const now = activityNowTick;
             const onlineCount = users.filter(u => isUserOnline(u, now)).length;
             const activeTodayCount = users.filter(u => typeof u.lastActive === 'number' && now - u.lastActive <= 86_400_000).length;
@@ -1414,21 +1526,31 @@ export function Admin() {
                             </>
                           )}
                           {isOwner && u.role === 'staff' && (
-                            <button
-                              onClick={() => executeWithConfirm('Remove Staff Permissions', async (reason) => {
-                                const allUsers = await getUsers();
-                                const idx = allUsers.findIndex(user => user.id === u.id);
-                                if (idx !== -1) {
-                                  allUsers[idx].role = 'user';
-                                  await saveUsers(allUsers);
-                                  setUsers(allUsers);
-                                  await logAction('remove_staff', u.id, `Removed staff permissions. Reason: ${reason}`);
-                                }
-                              })}
-                              className="px-2 py-1 bg-orange-500/20 text-orange-600 dark:text-orange-400 font-semibold rounded text-xs hover:bg-orange-500/30"
-                            >
-                              Remove Staff
-                            </button>
+                            <>
+                              <button
+                                onClick={() => openStaffPermModal(u)}
+                                className="px-2 py-1 bg-purple-500/20 text-purple-600 dark:text-purple-300 font-semibold rounded text-xs hover:bg-purple-500/30 flex items-center gap-1"
+                                title="Edit which admin panel pages this staff member can see"
+                              >
+                                <Sliders size={12} />
+                                <span>Pages ({getEffectiveAdminTabs(u).length}/{ADMIN_PAGE_OPTIONS.length})</span>
+                              </button>
+                              <button
+                                onClick={() => executeWithConfirm('Remove Staff Permissions', async (reason) => {
+                                  const allUsers = await getUsers();
+                                  const idx = allUsers.findIndex(user => user.id === u.id);
+                                  if (idx !== -1) {
+                                    allUsers[idx].role = 'user';
+                                    await saveUsers(allUsers);
+                                    setUsers(allUsers);
+                                    await logAction('remove_staff', u.id, `Removed staff permissions. Reason: ${reason}`);
+                                  }
+                                })}
+                                className="px-2 py-1 bg-orange-500/20 text-orange-600 dark:text-orange-400 font-semibold rounded text-xs hover:bg-orange-500/30"
+                              >
+                                Remove Staff
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -1441,7 +1563,7 @@ export function Admin() {
             );
           })()}
 
-          {activeTab === 'appeals' && (
+          {activeTab === 'appeals' && canAccessTab('appeals') && (
             <div className="space-y-4">
               <h2 className="text-xl font-bold mb-4">Pending Appeals</h2>
               {appeals.filter(a => a.status === 'pending').map(appeal => {
@@ -1478,7 +1600,7 @@ export function Admin() {
             </div>
           )}
 
-          {activeTab === 'logs' && isOwner && (
+          {activeTab === 'logs' && canAccessTab('logs') && (
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4 mb-4 flex-wrap">
                 <div>
@@ -1577,13 +1699,15 @@ export function Admin() {
                       <div className="font-semibold w-full sm:w-32 truncate">@{admin?.handle || 'unknown'}</div>
                       <div className="font-mono text-xs bg-zinc-100 dark:bg-zinc-950 px-2 py-1 rounded w-max sm:w-32 my-2 sm:my-0">{log.action}</div>
                       <div className="flex-1">{log.details}</div>
-                      <button
-                        onClick={() => executeWithConfirm('Redo Audit Action', async () => redoAuditAction(log), false)}
-                        className="p-2 text-zinc-500 hover:text-pink-600"
-                        title="Redo action"
-                      >
-                        <RotateCcw size={16} />
-                      </button>
+                      {isOwner && (
+                        <button
+                          onClick={() => executeWithConfirm('Redo Audit Action', async () => redoAuditAction(log), false)}
+                          className="p-2 text-zinc-500 hover:text-pink-600"
+                          title="Redo action"
+                        >
+                          <RotateCcw size={16} />
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -1592,7 +1716,7 @@ export function Admin() {
             </div>
           )}
 
-          {activeTab === 'announcements' && (
+          {activeTab === 'announcements' && canAccessTab('announcements') && (
             <div className="space-y-8">
               <div>
                 <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
@@ -1994,7 +2118,7 @@ export function Admin() {
             </div>
           )}
 
-          {activeTab === 'verification' && isOwner && (
+          {activeTab === 'verification' && canAccessTab('verification') && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -2130,7 +2254,7 @@ export function Admin() {
             </div>
           )}
 
-          {activeTab === 'centralpro' && isMod && (
+          {activeTab === 'centralpro' && canAccessTab('centralpro') && (
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
@@ -2286,7 +2410,7 @@ export function Admin() {
             </div>
           )}
 
-          {activeTab === 'suggestions' && isOwner && (
+          {activeTab === 'suggestions' && canAccessTab('suggestions') && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -2362,7 +2486,7 @@ export function Admin() {
             </div>
           )}
 
-          {activeTab === 'settings' && isOwner && (
+          {activeTab === 'settings' && canAccessTab('settings') && (
             <div className="space-y-8">
               <div>
                 <h2 className="text-xl font-bold mb-2">Global App Settings</h2>
@@ -2455,6 +2579,129 @@ export function Admin() {
                     <p className="text-xs text-zinc-500">Disables access to the Games & Apps section.</p>
                   </div>
                 </div>
+
+                {/* Windows 11 Mode (PIN-Protected Global Screen Override) */}
+                <div className="mt-6 bg-zinc-50 dark:bg-zinc-950 p-6 rounded-2xl border border-sky-500/30 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        appSettings.windows11Mode
+                          ? 'bg-sky-500/20 text-sky-400 border border-sky-500/40'
+                          : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500'
+                      }`}>
+                        <Monitor size={20} />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="font-bold text-lg">Windows 11 Mode</h3>
+                          <span className={`px-2.5 py-0.5 rounded text-[10px] font-black uppercase tracking-widest ${
+                            appSettings.windows11Mode
+                              ? 'bg-sky-500/20 text-sky-400 border border-sky-500/40'
+                              : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                          }`}>
+                            {appSettings.windows11Mode ? 'Active (Everyone)' : 'OFF'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-zinc-500 mt-1">
+                          When activated, hides all of GalaxyTok for everyone and displays the interactive Windows 11 desktop instead. Staff &amp; owners get a top-left 3-line menu to switch back to GalaxyTok. PIN required to activate and deactivate.
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleWindows11ModeToggle(!Boolean(appSettings.windows11Mode))}
+                      className={`px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-white transition-all cursor-pointer shrink-0 flex items-center gap-2 ${
+                        appSettings.windows11Mode
+                          ? 'bg-red-600 hover:bg-red-700 shadow-lg shadow-red-600/20'
+                          : 'bg-sky-600 hover:bg-sky-500 shadow-lg shadow-sky-600/20'
+                      }`}
+                    >
+                      <Lock size={14} />
+                      <span>{appSettings.windows11Mode ? 'Deactivate Windows 11 Mode' : 'Activate Windows 11 Mode'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Staff Admin Page Access Controls (Owner Only) */}
+                {isOwner && (
+                  <div className="mt-6 bg-zinc-50 dark:bg-zinc-950 p-6 rounded-2xl border border-purple-500/30 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-400 border border-purple-500/30 flex items-center justify-center shrink-0">
+                          <Sliders size={20} />
+                        </div>
+                        <div>
+                          <h3 className="font-bold text-lg">Staff Admin Page Access</h3>
+                          <p className="text-xs text-zinc-500 mt-1">
+                            Choose exactly which pages in the Moderation Dashboard each specific staff member can see and open.
+                          </p>
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-lg bg-purple-500/15 text-purple-400 border border-purple-500/30 text-[10px] font-black uppercase tracking-widest">
+                        {users.filter((u) => u.role === 'staff').length} Staff
+                      </span>
+                    </div>
+
+                    {users.filter((u) => u.role === 'staff').length === 0 ? (
+                      <div className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500">
+                        No staff members yet. Promote a user to Staff in the Users tab to customize their Admin Panel page access.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {users
+                          .filter((u) => u.role === 'staff')
+                          .map((staffUser) => {
+                            const visiblePages = getEffectiveAdminTabs(staffUser);
+                            return (
+                              <div
+                                key={staffUser.id}
+                                className="p-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between gap-3"
+                              >
+                                <div className="flex items-center justify-between gap-3">
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <img
+                                      src={staffUser.avatarUrl || undefined}
+                                      alt=""
+                                      className="w-9 h-9 rounded-full bg-zinc-800 object-cover shrink-0"
+                                    />
+                                    <div className="min-w-0">
+                                      <p className="font-bold text-sm truncate">{staffUser.username}</p>
+                                      <p className="text-xs text-zinc-500 truncate">@{staffUser.handle}</p>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => openStaffPermModal(staffUser)}
+                                    className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shrink-0 cursor-pointer transition-colors"
+                                  >
+                                    Edit Pages
+                                  </button>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {visiblePages.length === 0 ? (
+                                    <span className="text-[11px] text-red-400 font-semibold">No pages enabled</span>
+                                  ) : (
+                                    visiblePages.map((tabId) => {
+                                      const meta = ADMIN_PAGE_OPTIONS.find((p) => p.id === tabId);
+                                      return (
+                                        <span
+                                          key={tabId}
+                                          className="px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-300 border border-purple-500/20 text-[10px] font-bold"
+                                        >
+                                          {meta?.label || tabId}
+                                        </span>
+                                      );
+                                    })
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Entire Site Shutdown Control */}
                 <div className="mt-6 bg-zinc-50 dark:bg-zinc-950 p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800">
@@ -3012,7 +3259,7 @@ export function Admin() {
             </div>
           )}
 
-          {activeTab === 'analytics' && isOwner && (
+          {activeTab === 'analytics' && canAccessTab('analytics') && (
             <div className="space-y-8">
               <div className="flex justify-between items-center">
                 <div>
@@ -3566,6 +3813,115 @@ export function Admin() {
                     Renaming...
                   </>
                 ) : 'Apply Rename'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Staff Page Access Modal */}
+      {staffPermModalUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-zinc-900 rounded-2xl w-full max-w-lg p-6 shadow-2xl border border-zinc-200 dark:border-zinc-800 max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between mb-2">
+              <div>
+                <h3 className="text-xl font-bold flex items-center gap-2">
+                  <Sliders size={20} className="text-purple-500" />
+                  <span>Staff Page Access</span>
+                </h3>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Configure which Admin Panel pages <span className="font-bold text-zinc-800 dark:text-zinc-200">@{staffPermModalUser.handle}</span> can see.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStaffPermModalUser(null)}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-2 my-3">
+              <button
+                type="button"
+                onClick={() => setStaffPermDraft(ADMIN_PAGE_OPTIONS.map((p) => p.id))}
+                className="px-3 py-1 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 text-purple-600 dark:text-purple-300 text-xs font-bold cursor-pointer"
+              >
+                All Pages
+              </button>
+              <button
+                type="button"
+                onClick={() => setStaffPermDraft([...DEFAULT_STAFF_TABS])}
+                className="px-3 py-1 rounded-lg bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-xs font-bold cursor-pointer"
+              >
+                Default Mod
+              </button>
+              <button
+                type="button"
+                onClick={() => setStaffPermDraft([])}
+                className="px-3 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-500 text-xs font-bold cursor-pointer"
+              >
+                Clear All
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1 my-2">
+              {ADMIN_PAGE_OPTIONS.map((page) => {
+                const checked = staffPermDraft.includes(page.id);
+                return (
+                  <label
+                    key={page.id}
+                    className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                      checked
+                        ? 'bg-purple-500/10 border-purple-500/40'
+                        : 'bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-700'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => {
+                        setStaffPermDraft((prev) =>
+                          prev.includes(page.id)
+                            ? prev.filter((id) => id !== page.id)
+                            : [...prev, page.id]
+                        );
+                      }}
+                      className="mt-0.5 w-4 h-4 accent-purple-600 rounded cursor-pointer"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold leading-tight">{page.label}</p>
+                      <p className="text-xs text-zinc-500 mt-0.5">{page.description}</p>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="flex gap-3 mt-4 pt-4 border-t border-zinc-200 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setStaffPermModalUser(null)}
+                disabled={staffPermSaving}
+                className="flex-1 py-3 font-semibold bg-zinc-200 dark:bg-zinc-800 rounded-xl hover:bg-zinc-300 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveStaffPermissions}
+                disabled={staffPermSaving}
+                className="flex-1 py-3 font-semibold bg-purple-600 hover:bg-purple-500 text-white rounded-xl disabled:opacity-50 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {staffPermSaving ? (
+                  <>
+                    <Loader2 className="animate-spin" size={16} />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <span>Save Page Access</span>
+                )}
               </button>
             </div>
           </div>
