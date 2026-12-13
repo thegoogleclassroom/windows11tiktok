@@ -2603,7 +2603,7 @@ export function Admin() {
                           </span>
                         </div>
                         <p className="text-xs text-zinc-500 mt-1">
-                          When activated, hides all of GalaxyTok for everyone and displays the interactive Windows 11 desktop instead. Staff &amp; owners get a top-left 3-line menu to switch back to GalaxyTok. PIN required to activate and deactivate.
+                          When activated, hides all of GalaxyTok and temporarily disables its pages and background activity (including For You) while keeping Updating Site active, displaying the interactive Windows 11 desktop instead. Staff &amp; owners get a top-left 3-line menu to switch back to GalaxyTok. PIN required to activate and deactivate.
                         </p>
                       </div>
                     </div>

@@ -5,7 +5,7 @@ import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { useAppStore } from '../store';
 import { AuthModal } from './AuthModal';
 import { MiniPlayer } from './MiniPlayer';
-import { saveReports, getMessages, getUsers, getSuggestedUsers, getUser, getCachedUserById, getNotifications, markNotificationAsRead, subscribeToNotifications, saveGameData, getGameData, subscribeToIncomingCalls, subscribeToMessages, updateUser, updateUserActivity, updateUserGame, requestCentralProVerification, updateUserListeningState, subscribeToUserDoc, isQuotaBlocked, subscribeToAppSettings, GlobalAppSettings, isFirebasePartShutDown, FIREBASE_OUTAGE_MESSAGE } from '../lib/db';
+import { saveReports, getMessages, getUsers, getSuggestedUsers, getUser, getCachedUserById, getNotifications, markNotificationAsRead, subscribeToNotifications, saveGameData, getGameData, subscribeToIncomingCalls, subscribeToMessages, updateUser, updateUserActivity, updateUserGame, requestCentralProVerification, updateUserListeningState, subscribeToUserDoc, isQuotaBlocked, getCachedAppSettings, subscribeToAppSettings, GlobalAppSettings, isFirebasePartShutDown, FIREBASE_OUTAGE_MESSAGE } from '../lib/db';
 import { playNotificationSound, isUserOnline } from '../lib/utils';
 import { TradientInfoModal } from './TradientInfoModal';
 import { HolographicBadge, CentralProBadge } from './UIPolish';
@@ -98,7 +98,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [suggestedUsers, setSuggestedUsers] = useState<Types.User[]>([]);
   const [dndEnabled, setDndEnabled] = useState<boolean>(() => localStorage.getItem('ct_dnd_enabled') === 'true');
   const [listenAlongHost, setListenAlongHost] = useState<Types.User | null>(null);
-  const [globalAppSettings, setGlobalAppSettings] = useState<GlobalAppSettings | null>(null);
+  const [globalAppSettings, setGlobalAppSettings] = useState<GlobalAppSettings | null>(() => getCachedAppSettings());
   const [shutdownUnlockKey, setShutdownUnlockKey] = useState<string>(() => {
     try {
       return sessionStorage.getItem('ct_shutdown_unlock_key') || '';
@@ -113,6 +113,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const win11MenuRef = useRef<HTMLDivElement | null>(null);
   const dndRef = useRef(dndEnabled);
   const soundRef = useRef<string>(currentUser?.notificationSound || localStorage.getItem('ct_notif_sound') || 'chime');
+
+  const isStaffOrOwner = currentUser?.role === 'staff' || currentUser?.role === 'owner';
+  const isWindows11GlobalActive = Boolean(globalAppSettings?.windows11Mode);
+  const showWindows11Screen =
+    !isStoryModeFullscreen &&
+    isWindows11GlobalActive &&
+    !(isStaffOrOwner && win11StaffBypass);
 
   useEffect(() => {
     if (isStoryModeFullscreen) return;
@@ -148,11 +155,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    if (isStoryModeFullscreen || suggestedUsers.length > 0) return;
+    if (isStoryModeFullscreen || showWindows11Screen || suggestedUsers.length > 0) return;
     getSuggestedUsers(4).then(users => {
       setSuggestedUsers(users);
     }).catch(() => {});
-  }, [isStoryModeFullscreen, suggestedUsers.length]);
+  }, [isStoryModeFullscreen, showWindows11Screen, suggestedUsers.length]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -164,7 +171,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || showWindows11Screen) return;
 
     if ('Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission().catch(() => {});
@@ -198,13 +205,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
     }, currentUser.id);
 
     return () => unsubscribe();
-  }, [currentUser?.id]);
+  }, [currentUser?.id, showWindows11Screen]);
 
   // Track account owner interactions so online status stays accurate without multi-minute lag
   const lastActivityWriteRef = useRef<number>(0);
   const latestInteractionRef = useRef<{ at: number; action: string }>({ at: 0, action: 'Browsing' });
   useEffect(() => {
-    if (!currentUser?.id || isStoryModeFullscreen) return;
+    if (!currentUser?.id || isStoryModeFullscreen || showWindows11Screen) return;
     const uid = currentUser.id;
     const storageKey = `ct_last_active_write_${uid}`;
     try {
@@ -277,10 +284,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
       window.removeEventListener('touchstart', onUserInteract);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [currentUser?.id, location.pathname, isStoryModeFullscreen]);
+  }, [currentUser?.id, location.pathname, isStoryModeFullscreen, showWindows11Screen]);
 
   useEffect(() => {
-    if (!currentUser || isStoryModeFullscreen) {
+    if (!currentUser || isStoryModeFullscreen || showWindows11Screen) {
       setActiveIncomingCall(null);
       return;
     }
@@ -374,10 +381,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
       unsubscribe();
       unsubCalls();
     };
-  }, [currentUser?.id, isStoryModeFullscreen]);
+  }, [currentUser?.id, isStoryModeFullscreen, showWindows11Screen]);
 
   useEffect(() => {
-    if (isStoryModeFullscreen) return;
+    if (isStoryModeFullscreen || showWindows11Screen) return;
     const handleMessage = async (event: MessageEvent) => {
       // Basic validation for type
       if (!event.data || typeof event.data !== 'object') return;
@@ -397,7 +404,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [currentUser?.id, isStoryModeFullscreen]);
+  }, [currentUser?.id, isStoryModeFullscreen, showWindows11Screen]);
 
   // Sync current user's GalaxyMusic state to Firestore efficiently (no per-second write spam)
   const lastSyncedListeningRef = useRef<{
@@ -410,7 +417,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   } | null>(null);
 
   useEffect(() => {
-    if (!currentUser || isStoryModeFullscreen) return;
+    if (!currentUser || isStoryModeFullscreen || showWindows11Screen) return;
 
     const syncLocalTrackToFirestore = async () => {
       if (isQuotaBlocked()) return;
@@ -520,12 +527,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
       window.removeEventListener('storage', handleStorage);
       clearInterval(interval);
     };
-  }, [currentUser?.id, currentUser?.showActivityStatus, currentUser?.isGhostMode, isStoryModeFullscreen]);
+  }, [currentUser?.id, currentUser?.showActivityStatus, currentUser?.isGhostMode, isStoryModeFullscreen, showWindows11Screen]);
 
   // Listen Along synchronization when following a host's GalaxyMusic session
   const lastHostSyncSigRef = useRef<string>('');
   useEffect(() => {
-    if (!listenAlongHostId || isStoryModeFullscreen) {
+    if (!listenAlongHostId || isStoryModeFullscreen || showWindows11Screen) {
       if (!listenAlongHostId) {
         setListenAlongHost(null);
         lastHostSyncSigRef.current = '';
@@ -562,7 +569,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     });
 
     return () => unsub();
-  }, [listenAlongHostId, isStoryModeFullscreen]);
+  }, [listenAlongHostId, isStoryModeFullscreen, showWindows11Screen]);
 
   const handleSupportMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -677,17 +684,33 @@ export function Layout({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const isStaffOrOwner = currentUser?.role === 'staff' || currentUser?.role === 'owner';
-  const isWindows11GlobalActive = Boolean(globalAppSettings?.windows11Mode);
-  const showWindows11Screen =
-    !isStoryModeFullscreen &&
-    isWindows11GlobalActive &&
-    !(isStaffOrOwner && win11StaffBypass);
-
   useEffect(() => {
     setIsWindows11Covering(showWindows11Screen);
     return () => setIsWindows11Covering(false);
   }, [showWindows11Screen, setIsWindows11Covering]);
+
+  useEffect(() => {
+    if (!showWindows11Screen) return;
+    setShowCommandSearch(false);
+    setShowSupportModal(false);
+    setShowVerificationModal(false);
+    setShowCentralProModal(false);
+    setShowQualityModal(false);
+    setShowUpdateLogModal(false);
+    setMessageToast(null);
+    setIntercomToast(null);
+    setRewardToast(null);
+    setActiveIncomingCall(null);
+    if (panicMode) setPanicMode(false);
+    try {
+      localStorage.setItem('aura_player_command', JSON.stringify({ action: 'pause', timestamp: Date.now() }));
+    } catch {}
+    document.querySelectorAll('audio, video').forEach((node) => {
+      try {
+        (node as HTMLMediaElement).pause();
+      } catch {}
+    });
+  }, [showWindows11Screen]);
 
   useEffect(() => {
     if (!isWindows11GlobalActive || !isStaffOrOwner) {
@@ -851,7 +874,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   if (showWindows11Screen) {
     return (
-      <div className="fixed inset-0 z-[999990] bg-black overflow-hidden">
+      <div className="fixed inset-0 z-[3500] bg-black overflow-hidden">
+        <GitHubUpdateBanner />
         <iframe
           src="https://zevrobloxdoors2.github.io/Windows11-Unblocked/"
           className="w-full h-full border-none block"
@@ -860,7 +884,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           title="Windows 11"
         />
         {isStaffOrOwner && (
-          <div ref={win11MenuRef} className="fixed top-3 left-3 z-[999999] select-none">
+          <div ref={win11MenuRef} className="fixed top-3 left-3 z-[3600] select-none">
             <button
               type="button"
               onClick={() => setWin11MenuOpen((prev) => !prev)}
