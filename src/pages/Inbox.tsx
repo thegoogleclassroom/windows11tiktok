@@ -686,7 +686,7 @@ export function Inbox({ initialTab }: { initialTab?: InboxTab } = {}) {
               conversations.filter(c => !c.group).map(c => {
                 const link = `/messages/${c.user!.handle}`;
                 return (
-                  <Link to={link} key={c.user!.id} className="p-4 flex items-center gap-4 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors">
+                  <Link to={link} key={c.user!.id} className="p-4 flex items-center gap-4 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors privacy-blur-target">
                     <img src={c.user!.avatarUrl || undefined} alt="" className="w-14 h-14 rounded-full bg-zinc-200 dark:bg-zinc-800 object-cover" />
                     <div className="flex-1 min-w-0">
                       <h3 className="font-bold truncate flex items-center gap-1">
@@ -1170,7 +1170,7 @@ export function Inbox({ initialTab }: { initialTab?: InboxTab } = {}) {
                 const link = `/messages/group/${c.group!.id}`;
                 return (
                   <div key={c.group!.id} className="p-4 flex items-center gap-4 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors group">
-                    <Link to={link} className="flex items-center gap-4 flex-1 min-w-0">
+                    <Link to={link} className="flex items-center gap-4 flex-1 min-w-0 privacy-blur-target">
                       <div className="relative">
                         <img src={c.group!.avatarUrl || undefined} alt="" className="w-14 h-14 rounded-full bg-zinc-200 dark:bg-zinc-800 object-cover" />
                         <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-pink-600 flex items-center justify-center text-white border-2 border-white dark:border-zinc-950">

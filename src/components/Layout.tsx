@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Home, Compass, PlusSquare, MessageSquare, User, Moon, Sun, LogIn, ShieldAlert, X, Bell, BellOff, Gamepad2, ShieldCheck, Info, Rocket, Sparkles, Check, Copy, Flame, AlertTriangle, Search, Users, UserCheck, Tv, Disc, Zap, RefreshCw, Sliders, Paperclip, MessageCircle, Lock, Eye, EyeOff, Command, BookOpen, Menu, Plus, LayoutGrid, CornerDownLeft } from 'lucide-react';
+import { Home, Compass, PlusSquare, MessageSquare, User, Moon, Sun, LogIn, ShieldAlert, X, Bell, BellOff, Gamepad2, ShieldCheck, Shield, Volume2, ExternalLink, Camera, Info, Rocket, Sparkles, Check, Copy, Flame, AlertTriangle, Search, Users, UserCheck, Tv, Disc, Zap, RefreshCw, Sliders, Paperclip, MessageCircle, Lock, Eye, EyeOff, Command, BookOpen, Menu, Plus, LayoutGrid, CornerDownLeft } from 'lucide-react';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { useAppStore } from '../store';
 import { AuthModal } from './AuthModal';
@@ -57,7 +57,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
     setPanicKeyMode,
     isStoryModeFullscreen,
     setIsStoryModeFullscreen,
-    setIsWindows11Covering
+    setIsWindows11Covering,
+    privacyBlurAutoOnLeave,
+    setPrivacyBlurAutoOnLeave,
+    privacyBlurLocked,
+    setPrivacyBlurLocked,
+    togglePrivacyBlurLocked
   } = useAppStore();
   const [showCommandSearch, setShowCommandSearch] = useState(false);
   const [showSupportModal, setShowSupportModal] = useState(false);
@@ -111,6 +116,73 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [win11StaffBypass, setWin11StaffBypass] = useState(false);
   const [win11MenuOpen, setWin11MenuOpen] = useState(false);
   const win11MenuRef = useRef<HTMLDivElement | null>(null);
+  const [teacherDetectorEnabled, setTeacherDetectorEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ct_teacher_detector_enabled') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [teacherExtensionGuard, setTeacherExtensionGuard] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ct_teacher_ext_guard') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [teacherFocusGuard, setTeacherFocusGuard] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ct_teacher_focus_guard') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [teacherCameraGuard, setTeacherCameraGuard] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ct_teacher_camera_guard') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [teacherCameraError, setTeacherCameraError] = useState<string | null>(null);
+  const [teacherLeakPhase, setTeacherLeakPhase] = useState<'idle' | 'zooming'>('idle');
+  const [teacherLeakReason, setTeacherLeakReason] = useState<string | null>(null);
+  const [showSecurityShieldModal, setShowSecurityShieldModal] = useState(false);
+  const [shakeShieldEnabled, setShakeShieldEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ct_shake_shield_enabled') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [shakePermissionStatus, setShakePermissionStatus] = useState<'ready' | 'needs_prompt' | 'denied'>(() => {
+    if (typeof window !== 'undefined' && typeof (window as any).DeviceMotionEvent?.requestPermission === 'function') {
+      return 'needs_prompt';
+    }
+    return 'ready';
+  });
+  const [tabCloakPreset, setTabCloakPreset] = useState<'default' | 'classroom' | 'docs' | 'drive' | 'canvas' | 'khan'>(() => {
+    try {
+      const saved = localStorage.getItem('ct_tab_cloak_preset');
+      if (saved === 'classroom' || saved === 'docs' || saved === 'drive' || saved === 'canvas' || saved === 'khan') {
+        return saved;
+      }
+    } catch {}
+    return 'default';
+  });
+  const [tabAutoCloakOnLeave, setTabAutoCloakOnLeave] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ct_tab_auto_cloak') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [isTabHiddenOrBlurred, setIsTabHiddenOrBlurred] = useState<boolean>(false);
+  const teacherCooldownUntilRef = useRef<number>(0);
+  const teacherRedirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const teacherRedirectLinkRef = useRef<HTMLAnchorElement | null>(null);
+  const wasAuraPlayingBeforePanicRef = useRef<boolean>(false);
+  const triggerTeacherLeakRef = useRef<(reason: string) => void>(() => {});
   const dndRef = useRef(dndEnabled);
   const soundRef = useRef<string>(currentUser?.notificationSound || localStorage.getItem('ct_notif_sound') || 'chime');
 
@@ -701,6 +773,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
     setIntercomToast(null);
     setRewardToast(null);
     setActiveIncomingCall(null);
+    setShowSecurityShieldModal(false);
+    setTeacherLeakPhase('idle');
+    if (teacherRedirectTimerRef.current) {
+      clearTimeout(teacherRedirectTimerRef.current);
+      teacherRedirectTimerRef.current = null;
+    }
     if (panicMode) setPanicMode(false);
     try {
       localStorage.setItem('aura_player_command', JSON.stringify({ action: 'pause', timestamp: Date.now() }));
@@ -808,8 +886,27 @@ export function Layout({ children }: { children: React.ReactNode }) {
         return;
       }
 
+      // Privacy Blur Hotkey (Alt + B or Ctrl + Shift + B)
+      if (((e.altKey && !e.ctrlKey && !e.metaKey) || (e.ctrlKey && e.shiftKey)) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        e.stopPropagation();
+        togglePrivacyBlurLocked();
+        return;
+      }
+
+      // Instant Teacher Leak manual hotkey (Shift + ~)
+      if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.code === 'Backquote' || e.key === '~')) {
+        if (typing && !panicMode) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setShowCommandSearch(false);
+        setShowSecurityShieldModal(false);
+        triggerTeacherLeakRef.current('Manual Teacher Leak hotkey (Shift + ~)');
+        return;
+      }
+
       // Quick Panic / Boss Key (` or Tab)
-      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
         const isBackquote = e.code === 'Backquote' || e.key === '`';
         const isTab = e.key === 'Tab' || e.code === 'Tab';
         const allowBackquote = panicKeyMode === 'both' || panicKeyMode === 'backquote';
@@ -820,7 +917,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
           e.preventDefault();
           e.stopPropagation();
           setShowCommandSearch(false);
-          togglePanicMode();
+          if (panicMode) {
+            teacherCooldownUntilRef.current = Date.now() + 5000;
+            setTeacherLeakPhase('idle');
+            setPanicMode(false);
+          } else {
+            togglePanicMode();
+          }
         }
       }
     };
@@ -829,46 +932,447 @@ export function Layout({ children }: { children: React.ReactNode }) {
     return () => {
       window.removeEventListener('keydown', handleGlobalShortcuts, { capture: true });
     };
-  }, [panicMode, panicKeyMode, isGameActive, isStoryModeFullscreen, showWindows11Screen, togglePanicMode]);
+  }, [panicMode, panicKeyMode, isGameActive, isStoryModeFullscreen, showWindows11Screen, setPanicMode, togglePanicMode, togglePrivacyBlurLocked]);
 
-  // Mute media elements and pause Galaxy Music while Boss Key is active
+  const triggerTeacherLeak = (reason: string) => {
+    if (showWindows11Screen || isStoryModeFullscreen || showSiteShutdown || teacherLeakPhase !== 'idle') {
+      return;
+    }
+    if (Date.now() < teacherCooldownUntilRef.current && !reason.startsWith('Manual') && !reason.startsWith('Test')) {
+      return;
+    }
+
+    setShowCommandSearch(false);
+    setShowSecurityShieldModal(false);
+    try {
+      sessionStorage.setItem('ct_teacher_leak_waiting', '1');
+    } catch {}
+    setPanicMode(true);
+    setTeacherLeakReason(reason);
+    setTeacherLeakPhase('zooming');
+
+    if (teacherRedirectTimerRef.current) {
+      clearTimeout(teacherRedirectTimerRef.current);
+    }
+    teacherRedirectTimerRef.current = setTimeout(() => {
+      teacherRedirectTimerRef.current = null;
+      try {
+        teacherRedirectLinkRef.current?.click();
+      } catch {}
+      setTeacherLeakPhase('idle');
+    }, 2000);
+  };
+  triggerTeacherLeakRef.current = triggerTeacherLeak;
+
+  useEffect(() => {
+    return () => {
+      if (teacherRedirectTimerRef.current) {
+        clearTimeout(teacherRedirectTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleReturnFromClassroom = () => {
+    teacherCooldownUntilRef.current = Date.now() + 5000;
+    if (teacherRedirectTimerRef.current) {
+      clearTimeout(teacherRedirectTimerRef.current);
+      teacherRedirectTimerRef.current = null;
+    }
+    setTeacherLeakPhase('idle');
+    setTeacherLeakReason(null);
+    setPanicMode(false);
+  };
+
+  // Background Auto Teacher Leak Detector (DOM overlay injection, focus-steal/resize lock, optional camera guard)
+  useEffect(() => {
+    const detectorActive =
+      teacherDetectorEnabled &&
+      !showWindows11Screen &&
+      !isStoryModeFullscreen &&
+      !showSiteShutdown &&
+      !panicMode &&
+      teacherLeakPhase === 'idle' &&
+      !isIntro;
+
+    if (!detectorActive) return;
+
+    const MONITOR_SIGNATURE = /goguardian|securly|lightspeed|hapara|lanschool|blocksi|dyknow|gaggle|imperio|netop|classroomspy|relay-agent|screen-?lock|teacher-?lock|teacher-?view/i;
+    const cleanups: Array<() => void> = [];
+
+    if (teacherExtensionGuard) {
+      const checkSuspiciousElement = (el: Element): string | null => {
+        if (!(el instanceof HTMLElement)) return null;
+        if (el.closest('#root') || el.hasAttribute('data-galaxytok-ui')) return null;
+
+        const attrBlob = [
+          el.id || '',
+          typeof el.className === 'string' ? el.className : '',
+          el.getAttribute('src') || '',
+          el.getAttribute('data-extension') || '',
+          el.getAttribute('title') || '',
+          el.getAttribute('aria-label') || '',
+        ].join(' ');
+
+        if (MONITOR_SIGNATURE.test(attrBlob)) {
+          return 'Classroom monitor overlay detected';
+        }
+
+        try {
+          const style = window.getComputedStyle(el);
+          const zIdx = parseInt(style.zIndex || '0', 10);
+          const rect = el.getBoundingClientRect();
+          const coversScreen =
+            style.position === 'fixed' &&
+            rect.width >= window.innerWidth * 0.72 &&
+            rect.height >= window.innerHeight * 0.72 &&
+            zIdx >= 9999;
+          if (coversScreen) {
+            return 'External full-screen lock overlay detected';
+          }
+        } catch {}
+
+        return null;
+      };
+
+      const observer = new MutationObserver((mutations) => {
+        for (const mutation of mutations) {
+          for (const node of Array.from(mutation.addedNodes)) {
+            if (!(node instanceof Element)) continue;
+            const directHit = checkSuspiciousElement(node);
+            if (directHit) {
+              triggerTeacherLeakRef.current(directHit);
+              return;
+            }
+            if (!node.closest('#root')) {
+              const nestedIframe = node.querySelector('iframe');
+              if (nestedIframe) {
+                const nestedHit = checkSuspiciousElement(nestedIframe);
+                if (nestedHit) {
+                  triggerTeacherLeakRef.current(nestedHit);
+                  return;
+                }
+              }
+            }
+          }
+        }
+      });
+
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+      cleanups.push(() => observer.disconnect());
+    }
+
+    if (teacherFocusGuard) {
+      let lastViewport = { w: window.innerWidth, h: window.innerHeight };
+      let lastExternalBlurAt = 0;
+
+      const handleBlur = () => {
+        const activeTag = document.activeElement?.tagName;
+        if (activeTag === 'IFRAME') return;
+        lastExternalBlurAt = Date.now();
+      };
+
+      const handleResize = () => {
+        const now = Date.now();
+        const nextW = window.innerWidth;
+        const nextH = window.innerHeight;
+        const widthDrop = lastViewport.w > 0 ? (lastViewport.w - nextW) / lastViewport.w : 0;
+        const heightDrop = lastViewport.h > 0 ? (lastViewport.h - nextH) / lastViewport.h : 0;
+        lastViewport = { w: nextW, h: nextH };
+
+        if (
+          !document.hasFocus() &&
+          now - lastExternalBlurAt <= 950 &&
+          !document.fullscreenElement &&
+          (widthDrop >= 0.18 || heightDrop >= 0.18)
+        ) {
+          triggerTeacherLeakRef.current('Sudden screen takeover / split-lock detected');
+        }
+      };
+
+      window.addEventListener('blur', handleBlur);
+      window.addEventListener('resize', handleResize);
+      cleanups.push(() => {
+        window.removeEventListener('blur', handleBlur);
+        window.removeEventListener('resize', handleResize);
+      });
+    }
+
+    if (teacherCameraGuard && navigator.mediaDevices?.getUserMedia) {
+      let cancelled = false;
+      let streamRef: MediaStream | null = null;
+      let intervalId: ReturnType<typeof setInterval> | null = null;
+      let prevFrame: Uint8ClampedArray | null = null;
+      let frameIndex = 0;
+
+      const startCameraWatch = async () => {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: 160, height: 120 },
+            audio: false,
+          });
+          if (cancelled) {
+            stream.getTracks().forEach((t) => t.stop());
+            return;
+          }
+          setTeacherCameraError(null);
+          streamRef = stream;
+
+          const video = document.createElement('video');
+          video.muted = true;
+          video.playsInline = true;
+          video.srcObject = stream;
+          await video.play().catch(() => {});
+
+          const canvas = document.createElement('canvas');
+          canvas.width = 48;
+          canvas.height = 36;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (!ctx) return;
+
+          intervalId = setInterval(() => {
+            if (cancelled || video.readyState < 2) return;
+            ctx.drawImage(video, 0, 0, 48, 36);
+            const data = ctx.getImageData(0, 0, 48, 36).data;
+            frameIndex += 1;
+
+            if (prevFrame && frameIndex > 7) {
+              let changedPixels = 0;
+              const totalPixels = 48 * 36;
+              for (let i = 0; i < data.length; i += 4) {
+                const lumaA = data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+                const lumaB = prevFrame[i] * 0.299 + prevFrame[i + 1] * 0.587 + prevFrame[i + 2] * 0.114;
+                if (Math.abs(lumaA - lumaB) > 32) {
+                  changedPixels += 1;
+                }
+              }
+              if (changedPixels / totalPixels >= 0.28) {
+                triggerTeacherLeakRef.current('Camera motion approach detected');
+                return;
+              }
+            }
+            prevFrame = new Uint8ClampedArray(data);
+          }, 420);
+        } catch {
+          if (!cancelled) {
+            setTeacherCameraError('Camera permission denied or unavailable.');
+            setTeacherCameraGuard(false);
+            try {
+              localStorage.setItem('ct_teacher_camera_guard', 'false');
+            } catch {}
+          }
+        }
+      };
+
+      void startCameraWatch();
+      cleanups.push(() => {
+        cancelled = true;
+        if (intervalId) clearInterval(intervalId);
+        if (streamRef) {
+          streamRef.getTracks().forEach((t) => t.stop());
+        }
+      });
+    }
+
+    return () => {
+      cleanups.forEach((fn) => fn());
+    };
+  }, [
+    teacherDetectorEnabled,
+    teacherExtensionGuard,
+    teacherFocusGuard,
+    teacherCameraGuard,
+    showWindows11Screen,
+    isStoryModeFullscreen,
+    showSiteShutdown,
+    panicMode,
+    teacherLeakPhase,
+    isIntro,
+  ]);
+
+  // Mobile Device Shake Shield (shaking the device only)
+  useEffect(() => {
+    const active =
+      shakeShieldEnabled &&
+      shakePermissionStatus !== 'denied' &&
+      !showWindows11Screen &&
+      !isStoryModeFullscreen &&
+      !showSiteShutdown &&
+      !panicMode &&
+      teacherLeakPhase === 'idle' &&
+      !isIntro;
+
+    if (!active || typeof window === 'undefined' || !('DeviceMotionEvent' in window)) return;
+
+    let lastSample: { x: number; y: number; z: number } | null = null;
+    let lastSpikeAt = 0;
+    const spikeTimestamps: number[] = [];
+
+    const handleDeviceMotion = (e: DeviceMotionEvent) => {
+      const linear = e.acceleration;
+      const withGravity = e.accelerationIncludingGravity;
+      const now = Date.now();
+
+      let isStrongImpulse = false;
+
+      if (linear && (linear.x !== null || linear.y !== null || linear.z !== null)) {
+        const mag = Math.hypot(linear.x || 0, linear.y || 0, linear.z || 0);
+        if (mag >= 17.5) {
+          isStrongImpulse = true;
+        }
+      } else if (withGravity) {
+        const x = withGravity.x || 0;
+        const y = withGravity.y || 0;
+        const z = withGravity.z || 0;
+        if (lastSample) {
+          const delta = Math.abs(x - lastSample.x) + Math.abs(y - lastSample.y) + Math.abs(z - lastSample.z);
+          if (delta >= 25) {
+            isStrongImpulse = true;
+          }
+        }
+        lastSample = { x, y, z };
+      }
+
+      if (!isStrongImpulse) return;
+      if (now - lastSpikeAt < 90) return;
+      lastSpikeAt = now;
+
+      spikeTimestamps.push(now);
+      while (spikeTimestamps.length > 0 && now - spikeTimestamps[0] > 750) {
+        spikeTimestamps.shift();
+      }
+      if (spikeTimestamps.length >= 3) {
+        spikeTimestamps.length = 0;
+        triggerTeacherLeakRef.current('Device shake shield triggered');
+      }
+    };
+
+    window.addEventListener('devicemotion', handleDeviceMotion);
+    return () => {
+      window.removeEventListener('devicemotion', handleDeviceMotion);
+    };
+  }, [
+    shakeShieldEnabled,
+    shakePermissionStatus,
+    showWindows11Screen,
+    isStoryModeFullscreen,
+    showSiteShutdown,
+    panicMode,
+    teacherLeakPhase,
+    isIntro,
+  ]);
+
+  // Tab Title & Icon Stealth Cloaker (preset or auto-cloak when switching away to another tab)
+  useEffect(() => {
+    const updateAwayState = () => {
+      setIsTabHiddenOrBlurred(document.visibilityState === 'hidden' || !document.hasFocus());
+    };
+    const handleFocus = () => {
+      setIsTabHiddenOrBlurred(document.visibilityState === 'hidden');
+    };
+    const handleBlur = () => {
+      if (document.activeElement?.tagName === 'IFRAME') return;
+      setIsTabHiddenOrBlurred(true);
+    };
+
+    document.addEventListener('visibilitychange', updateAwayState);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('blur', handleBlur);
+    return () => {
+      document.removeEventListener('visibilitychange', updateAwayState);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('blur', handleBlur);
+    };
+  }, []);
+
+  useEffect(() => {
+    const effectivePreset: 'default' | 'classroom' | 'docs' | 'drive' | 'canvas' | 'khan' =
+      panicMode
+        ? 'classroom'
+        : tabCloakPreset !== 'default'
+          ? tabCloakPreset
+          : tabAutoCloakOnLeave && isTabHiddenOrBlurred
+            ? 'docs'
+            : 'default';
+
+    const preset = TAB_CLOAK_PRESETS[effectivePreset];
+    document.title = preset.title;
+
+    let iconEl = document.querySelector<HTMLLinkElement>('link[rel*="icon"]');
+    if (!iconEl) {
+      iconEl = document.createElement('link');
+      iconEl.rel = 'icon';
+      document.head.appendChild(iconEl);
+    }
+    iconEl.href = preset.icon;
+  }, [panicMode, tabCloakPreset, tabAutoCloakOnLeave, isTabHiddenOrBlurred]);
+
+  // Mute media elements and pause Galaxy Music while Teacher Leak / Boss Key cover is active, restoring cleanly on exit
   const panicMutedNodesRef = useRef<HTMLMediaElement[]>([]);
   useEffect(() => {
     if (panicMode) {
-      const mutedList: HTMLMediaElement[] = [];
+      const mutedSet = new Set<HTMLMediaElement>(panicMutedNodesRef.current);
       const muteMediaInDoc = (doc: Document | null | undefined) => {
         if (!doc) return;
         doc.querySelectorAll('audio, video').forEach((node) => {
           const media = node as HTMLMediaElement;
           if (!media.muted) {
             media.muted = true;
-            mutedList.push(media);
+            mutedSet.add(media);
           }
         });
       };
-      muteMediaInDoc(document);
-      document.querySelectorAll('iframe').forEach((frame) => {
-        try {
-          frame.contentWindow?.postMessage({ type: 'CENTRALTOK_VOLUME', volume: 0, muted: true }, '*');
-          muteMediaInDoc(frame.contentDocument);
-        } catch {}
-      });
-      panicMutedNodesRef.current = mutedList;
+
+      const applyPanicMute = () => {
+        muteMediaInDoc(document);
+        document.querySelectorAll('iframe').forEach((frame) => {
+          try {
+            frame.contentWindow?.postMessage({ type: 'CENTRALTOK_VOLUME', volume: 0, muted: true }, '*');
+            muteMediaInDoc(frame.contentDocument);
+          } catch {}
+        });
+        panicMutedNodesRef.current = Array.from(mutedSet);
+      };
+
+      try {
+        const rawTrack = localStorage.getItem('aura_current_track');
+        if (rawTrack) {
+          const parsed = JSON.parse(rawTrack);
+          if (parsed?.isPlaying) {
+            wasAuraPlayingBeforePanicRef.current = true;
+          }
+        }
+      } catch {}
+
+      applyPanicMute();
       try {
         localStorage.setItem('aura_player_command', JSON.stringify({ action: 'pause', timestamp: Date.now() }));
       } catch {}
-    } else if (panicMutedNodesRef.current.length > 0) {
+
+      const guardInterval = setInterval(applyPanicMute, 600);
+      return () => clearInterval(guardInterval);
+    }
+
+    if (panicMutedNodesRef.current.length > 0) {
       panicMutedNodesRef.current.forEach((media) => {
         try {
           media.muted = false;
         } catch {}
       });
       panicMutedNodesRef.current = [];
-      document.querySelectorAll('iframe').forEach((frame) => {
-        try {
-          frame.contentWindow?.postMessage({ type: 'CENTRALTOK_VOLUME', volume: 0.85, muted: false }, '*');
-        } catch {}
-      });
+    }
+    document.querySelectorAll('iframe').forEach((frame) => {
+      try {
+        frame.contentWindow?.postMessage({ type: 'CENTRALTOK_VOLUME', volume: 0.85, muted: false }, '*');
+        frame.contentDocument?.querySelectorAll('audio, video').forEach((node) => {
+          (node as HTMLMediaElement).muted = false;
+        });
+      } catch {}
+    });
+    if (wasAuraPlayingBeforePanicRef.current) {
+      wasAuraPlayingBeforePanicRef.current = false;
+      try {
+        localStorage.setItem('aura_player_command', JSON.stringify({ action: 'play', timestamp: Date.now() }));
+      } catch {}
     }
   }, [panicMode]);
 
@@ -1296,6 +1800,21 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   Key
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={() => setShowSecurityShieldModal(true)}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold text-xs transition-colors cursor-pointer"
+                title="Configure Auto Teacher Leak Detector & Screen Shield (Shift + ~)"
+              >
+                <span className="flex items-center gap-2">
+                  <ShieldCheck size={14} className={teacherDetectorEnabled ? 'text-emerald-500' : 'text-zinc-400'} />
+                  <span>Teacher Shield</span>
+                </span>
+                <span className={`flex items-center gap-1.5 text-[10px] font-black uppercase ${teacherDetectorEnabled ? 'text-emerald-500' : 'text-zinc-400'}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${teacherDetectorEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-500'}`} />
+                  {teacherDetectorEnabled ? 'Auto' : 'Off'}
+                </span>
+              </button>
               <div className="flex flex-wrap gap-x-2 gap-y-1">
                 <span className="hover:underline cursor-pointer">About</span>
                 <span className="hover:underline cursor-pointer">Newsroom</span>
@@ -1501,6 +2020,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
             )}
             {location.pathname.includes('/profile') && <motion.div layoutId="mob-nav" className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-purple-500 rounded-full" />}
           </Link>
+          <button
+            type="button"
+            onClick={() => setShowSecurityShieldModal(true)}
+            className="p-2.5 relative cursor-pointer"
+            aria-label="Teacher Shield & Security"
+            title="Teacher Shield & Security"
+          >
+            <ShieldCheck size={24} className={teacherDetectorEnabled ? 'text-emerald-500' : 'text-zinc-500'} />
+          </button>
         </motion.div>
       )}
       
@@ -1667,14 +2195,141 @@ export function Layout({ children }: { children: React.ReactNode }) {
           onToggleTheme={toggleTheme}
           onOpenQualityModal={() => setShowQualityModal(true)}
           onTriggerBossKey={() => setPanicMode(true)}
+          onTriggerTeacherLeak={() => triggerTeacherLeak('Manual Teacher Leak command')}
+          onOpenSecurityShield={() => setShowSecurityShieldModal(true)}
         />
       )}
+      <a
+        ref={teacherRedirectLinkRef}
+        href="https://classroom.google.com"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="sr-only"
+        aria-hidden="true"
+        tabIndex={-1}
+      >
+        Google Classroom
+      </a>
       {!isStoryModeFullscreen && (
         <BossKeyClassroomCover
           isOpen={panicMode}
           panicKeyMode={panicKeyMode}
-          onDismiss={() => setPanicMode(false)}
+          teacherLeakReason={teacherLeakReason}
+          onDismiss={handleReturnFromClassroom}
         />
+      )}
+      {!isStoryModeFullscreen && (
+        <TeacherLeakOverlay isOpen={teacherLeakPhase === 'zooming'} />
+      )}
+      {!isStoryModeFullscreen && (
+        <SecurityShieldModal
+          isOpen={showSecurityShieldModal}
+          onClose={() => setShowSecurityShieldModal(false)}
+          detectorEnabled={teacherDetectorEnabled}
+          onToggleDetector={(val) => {
+            setTeacherDetectorEnabled(val);
+            try {
+              localStorage.setItem('ct_teacher_detector_enabled', String(val));
+            } catch {}
+          }}
+          extensionGuard={teacherExtensionGuard}
+          onToggleExtensionGuard={(val) => {
+            setTeacherExtensionGuard(val);
+            try {
+              localStorage.setItem('ct_teacher_ext_guard', String(val));
+            } catch {}
+          }}
+          focusGuard={teacherFocusGuard}
+          onToggleFocusGuard={(val) => {
+            setTeacherFocusGuard(val);
+            try {
+              localStorage.setItem('ct_teacher_focus_guard', String(val));
+            } catch {}
+          }}
+          cameraGuard={teacherCameraGuard}
+          onToggleCameraGuard={(val) => {
+            setTeacherCameraError(null);
+            setTeacherCameraGuard(val);
+            try {
+              localStorage.setItem('ct_teacher_camera_guard', String(val));
+            } catch {}
+          }}
+          cameraError={teacherCameraError}
+          onTestTeacherLeak={() => triggerTeacherLeak('Test Teacher Leak Shield')}
+          shakeShieldEnabled={shakeShieldEnabled}
+          onToggleShakeShield={async (val) => {
+            if (val && typeof (window as any).DeviceMotionEvent?.requestPermission === 'function') {
+              try {
+                const res = await (window as any).DeviceMotionEvent.requestPermission();
+                if (res !== 'granted') {
+                  setShakePermissionStatus('denied');
+                  setShakeShieldEnabled(false);
+                  try {
+                    localStorage.setItem('ct_shake_shield_enabled', 'false');
+                  } catch {}
+                  return;
+                }
+                setShakePermissionStatus('granted');
+              } catch {
+                setShakePermissionStatus('denied');
+              }
+            }
+            setShakeShieldEnabled(val);
+            try {
+              localStorage.setItem('ct_shake_shield_enabled', String(val));
+            } catch {}
+          }}
+          shakePermissionStatus={shakePermissionStatus}
+          onRequestShakePermission={async () => {
+            if (typeof (window as any).DeviceMotionEvent?.requestPermission === 'function') {
+              try {
+                const res = await (window as any).DeviceMotionEvent.requestPermission();
+                if (res === 'granted') {
+                  setShakePermissionStatus('granted');
+                  setShakeShieldEnabled(true);
+                  try {
+                    localStorage.setItem('ct_shake_shield_enabled', 'true');
+                  } catch {}
+                } else {
+                  setShakePermissionStatus('denied');
+                }
+              } catch {
+                setShakePermissionStatus('denied');
+              }
+            } else {
+              setShakePermissionStatus('ready');
+            }
+          }}
+          privacyBlurAutoOnLeave={privacyBlurAutoOnLeave}
+          onTogglePrivacyBlurAuto={setPrivacyBlurAutoOnLeave}
+          privacyBlurLocked={privacyBlurLocked}
+          onTogglePrivacyBlurLocked={togglePrivacyBlurLocked}
+          tabCloakPreset={tabCloakPreset}
+          onChangeTabCloakPreset={(preset) => {
+            setTabCloakPreset(preset);
+            try {
+              localStorage.setItem('ct_tab_cloak_preset', preset);
+            } catch {}
+          }}
+          tabAutoCloakOnLeave={tabAutoCloakOnLeave}
+          onToggleTabAutoCloak={(val) => {
+            setTabAutoCloakOnLeave(val);
+            try {
+              localStorage.setItem('ct_tab_auto_cloak', String(val));
+            } catch {}
+          }}
+        />
+      )}
+      {!isStoryModeFullscreen && !panicMode && privacyBlurLocked && (
+        <button
+          type="button"
+          onClick={() => setPrivacyBlurLocked(false)}
+          className="fixed bottom-20 md:bottom-4 left-4 z-[2400] px-3.5 py-2 rounded-xl bg-zinc-950/90 hover:bg-zinc-900 text-white text-xs font-bold shadow-xl border border-purple-400/40 flex items-center gap-2 transition-all cursor-pointer"
+          title="Unlock Private Chat & Media Blur (Alt + B)"
+        >
+          <EyeOff size={14} className="text-purple-400" />
+          <span>Privacy Blur Locked · Click or Alt+B</span>
+        </button>
       )}
       {!isStoryModeFullscreen && isStaffOrOwner && isWindows11GlobalActive && win11StaffBypass && (
         <button
@@ -3227,6 +3882,8 @@ function CommandSearchModal({
   onToggleTheme,
   onOpenQualityModal,
   onTriggerBossKey,
+  onTriggerTeacherLeak,
+  onOpenSecurityShield,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -3236,6 +3893,8 @@ function CommandSearchModal({
   onToggleTheme: () => void;
   onOpenQualityModal: () => void;
   onTriggerBossKey: () => void;
+  onTriggerTeacherLeak: () => void;
+  onOpenSecurityShield: () => void;
 }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
@@ -3265,6 +3924,9 @@ function CommandSearchModal({
     ];
 
     const actionEntries: CommandEntry[] = [
+      { id: 'act-teacher-leak', label: 'Trigger Teacher Leak Shield', subtitle: 'Zoom Teacher Screen Leak alert, mute audio & open Classroom · Shift + ~', section: 'Quick Actions', run: onTriggerTeacherLeak },
+      { id: 'act-security-shield', label: 'Open Teacher Shield & Security Settings', subtitle: 'Configure Auto Detector, Shake Shield, Tab Cloaker & Blur', section: 'Quick Actions', run: onOpenSecurityShield },
+      { id: 'act-privacy-blur', label: 'Toggle Private Chat & Media Blur', subtitle: 'Lock/unlock blur on DMs, images & call previews · Alt + B', section: 'Quick Actions', run: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', altKey: true })) },
       { id: 'act-boss', label: 'Activate Boss Key (Classroom Cover)', subtitle: 'Instant Classroom screen & mute · Shortcut: ` or Tab', section: 'Quick Actions', run: onTriggerBossKey },
       { id: 'act-theme', label: `Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Theme`, subtitle: 'Update appearance immediately', section: 'Quick Actions', run: onToggleTheme },
       { id: 'act-quality', label: 'Quality Mode (Wiggy Physics)', subtitle: `Currently ${qualityMode === 'low' ? 'Low Quality' : 'High Quality'}`, section: 'Quick Actions', run: onOpenQualityModal },
@@ -3289,7 +3951,7 @@ function CommandSearchModal({
         entry.section.toLowerCase().includes(q)
       )
       .slice(0, 24);
-  }, [query, currentUserHandle, theme, qualityMode, navigate, onToggleTheme, onOpenQualityModal, onTriggerBossKey]);
+  }, [query, currentUserHandle, theme, qualityMode, navigate, onToggleTheme, onOpenQualityModal, onTriggerBossKey, onTriggerTeacherLeak, onOpenSecurityShield]);
 
   useEffect(() => {
     setSelectedIndex(0);
@@ -3453,13 +4115,374 @@ const CLASSROOM_MOCK_COURSES = [
   },
 ];
 
+function TeacherLeakOverlay({ isOpen }: { isOpen: boolean }) {
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="teacher-leak-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-[999999] flex items-center justify-center bg-black/80 overflow-hidden select-none"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Teacher Screen Leak"
+        >
+          <motion.div
+            key="teacher-leak-box"
+            initial={{ scale: 0.18, borderRadius: 24, opacity: 0.92 }}
+            animate={{ scale: 1, borderRadius: 0, opacity: 1 }}
+            transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
+            className="w-screen h-screen bg-black flex flex-col items-center justify-center p-6 text-center relative"
+          >
+            <motion.p
+              initial={{ opacity: 1, scale: 1 }}
+              animate={{ opacity: 0, scale: 1.15 }}
+              transition={{ duration: 0.32, delay: 0.08 }}
+              className="absolute text-white/85 text-sm font-bold tracking-widest uppercase pointer-events-none"
+            >
+              Teacher Leak
+            </motion.p>
+            <motion.div
+              initial={{ opacity: 0, scale: 0.88 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.32, delay: 0.24 }}
+              className="flex flex-col items-center"
+            >
+              <h1 className="text-red-500 font-black text-4xl sm:text-6xl tracking-tight leading-none">
+                Teacher Screen Leak
+              </h1>
+              <p className="text-zinc-400 text-xs sm:text-sm font-medium mt-3">
+                Taking you to an Educational Site Quickly!!
+              </p>
+            </motion.div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+const TAB_CLOAK_PRESETS: Record<
+  'default' | 'classroom' | 'docs' | 'drive' | 'canvas' | 'khan',
+  { label: string; title: string; icon: string }
+> = {
+  default: {
+    label: 'Default',
+    title: 'Home- Classroom',
+    icon: './favicon.svg',
+  },
+  classroom: {
+    label: 'Classroom',
+    title: 'Home - Classroom',
+    icon: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#0f9d58"/><rect x="3" y="3" width="26" height="26" rx="4" fill="none" stroke="#f4b400" stroke-width="2.5"/><text x="16" y="21" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="bold" fill="#fff">C</text></svg>'),
+  },
+  docs: {
+    label: 'Google Docs',
+    title: 'Untitled document - Google Docs',
+    icon: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="5" y="2" width="22" height="28" rx="3" fill="#4285f4"/><rect x="9" y="10" width="14" height="2.2" rx="1" fill="#fff"/><rect x="9" y="15" width="14" height="2.2" rx="1" fill="#fff"/><rect x="9" y="20" width="9" height="2.2" rx="1" fill="#fff"/></svg>'),
+  },
+  drive: {
+    label: 'Google Drive',
+    title: 'My Drive - Google Drive',
+    icon: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><polygon points="11,4 21,4 29,18 19,18" fill="#fbbc04"/><polygon points="3,18 11,4 16,13 8,27" fill="#0f9d58"/><polygon points="8,27 24,27 29,18 13,18" fill="#4285f4"/></svg>'),
+  },
+  canvas: {
+    label: 'Canvas',
+    title: 'Dashboard - Canvas',
+    icon: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#e13f2b"/><circle cx="16" cy="16" r="5" fill="#fff"/><circle cx="16" cy="6" r="2.2" fill="#fff"/><circle cx="16" cy="26" r="2.2" fill="#fff"/><circle cx="6" cy="16" r="2.2" fill="#fff"/><circle cx="26" cy="16" r="2.2" fill="#fff"/></svg>'),
+  },
+  khan: {
+    label: 'Khan Academy',
+    title: 'Dashboard | Khan Academy',
+    icon: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><polygon points="16,2 28,9 28,23 16,30 4,23 4,9" fill="#14bf96"/><circle cx="16" cy="12" r="3" fill="#fff"/><path d="M10 17c2.5 0 4.8 1.5 6 4 1.2-2.5 3.5-4 6-4 0 5-2.8 8-6 8s-6-3-6-8z" fill="#fff"/></svg>'),
+  },
+};
+
+function SecurityShieldModal({
+  isOpen,
+  onClose,
+  detectorEnabled,
+  onToggleDetector,
+  extensionGuard,
+  onToggleExtensionGuard,
+  focusGuard,
+  onToggleFocusGuard,
+  cameraGuard,
+  onToggleCameraGuard,
+  cameraError,
+  onTestTeacherLeak,
+  shakeShieldEnabled,
+  onToggleShakeShield,
+  shakePermissionStatus,
+  onRequestShakePermission,
+  privacyBlurAutoOnLeave,
+  onTogglePrivacyBlurAuto,
+  privacyBlurLocked,
+  onTogglePrivacyBlurLocked,
+  tabCloakPreset,
+  onChangeTabCloakPreset,
+  tabAutoCloakOnLeave,
+  onToggleTabAutoCloak,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  detectorEnabled: boolean;
+  onToggleDetector: (val: boolean) => void;
+  extensionGuard: boolean;
+  onToggleExtensionGuard: (val: boolean) => void;
+  focusGuard: boolean;
+  onToggleFocusGuard: (val: boolean) => void;
+  cameraGuard: boolean;
+  onToggleCameraGuard: (val: boolean) => void;
+  cameraError: string | null;
+  onTestTeacherLeak: () => void;
+  shakeShieldEnabled: boolean;
+  onToggleShakeShield: (val: boolean) => void;
+  shakePermissionStatus: 'ready' | 'needs_prompt' | 'denied';
+  onRequestShakePermission: () => void;
+  privacyBlurAutoOnLeave: boolean;
+  onTogglePrivacyBlurAuto: (val: boolean) => void;
+  privacyBlurLocked: boolean;
+  onTogglePrivacyBlurLocked: () => void;
+  tabCloakPreset: 'default' | 'classroom' | 'docs' | 'drive' | 'canvas' | 'khan';
+  onChangeTabCloakPreset: (preset: 'default' | 'classroom' | 'docs' | 'drive' | 'canvas' | 'khan') => void;
+  tabAutoCloakOnLeave: boolean;
+  onToggleTabAutoCloak: (val: boolean) => void;
+}) {
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="security-shield-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          onClick={onClose}
+          className="fixed inset-0 z-[2800] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+        >
+          <motion.div
+            key="security-shield-dialog"
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg max-h-[88vh] flex flex-col rounded-2xl bg-[#111116] border border-white/15 shadow-[0_28px_80px_rgba(0,0,0,0.8)] text-zinc-100 overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                  <Shield size={18} />
+                </div>
+                <div>
+                  <h2 className="text-sm font-black tracking-tight text-white">Teacher Shield &amp; Security</h2>
+                  <p className="text-[11px] text-zinc-400">Leak Shield: Shift + ~ · Privacy Blur: Alt + B</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3.5 text-xs overflow-y-auto">
+              <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-white/[0.04] border border-white/10 cursor-pointer">
+                <div>
+                  <p className="font-bold text-white">Auto Teacher Leak Detector</p>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">Runs in the background to trigger screen shield + Classroom cover</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={detectorEnabled}
+                  onChange={(e) => onToggleDetector(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-500 cursor-pointer shrink-0"
+                />
+              </label>
+
+              <div className={`space-y-2 transition-opacity ${detectorEnabled ? 'opacity-100' : 'opacity-45 pointer-events-none'}`}>
+                <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/10 cursor-pointer">
+                  <div>
+                    <p className="font-semibold text-zinc-200">Monitor Overlay &amp; Extension Guard</p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">Watches for unexpected injected screen-lock or monitoring overlays</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={extensionGuard}
+                    onChange={(e) => onToggleExtensionGuard(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500 cursor-pointer shrink-0"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/10 cursor-pointer">
+                  <div>
+                    <p className="font-semibold text-zinc-200">Focus-Steal &amp; Viewport Lock Guard</p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">Detects abrupt external window shrink paired with sudden focus loss</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={focusGuard}
+                    onChange={(e) => onToggleFocusGuard(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500 cursor-pointer shrink-0"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/10 cursor-pointer">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-zinc-200 flex items-center gap-1.5">
+                      <Camera size={13} className="text-sky-400 shrink-0" />
+                      <span>Camera Approach Motion Guard (Opt-in)</span>
+                    </p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">Local-only motion check using your webcam; nothing is recorded or sent</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={cameraGuard}
+                    onChange={(e) => onToggleCameraGuard(e.target.checked)}
+                    className="w-4 h-4 accent-sky-500 cursor-pointer shrink-0"
+                  />
+                </label>
+                {cameraError && (
+                  <p className="text-[11px] text-amber-400 px-1">{cameraError}</p>
+                )}
+              </div>
+
+              {/* Shake Device Shield (Mobile) */}
+              <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-2.5">
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                  <div>
+                    <p className="font-bold text-white">Shake Device to Trigger Shield</p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">Shake your phone or tablet firmly to instantly trigger Teacher Leak + Classroom</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={shakeShieldEnabled}
+                    onChange={(e) => onToggleShakeShield(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500 cursor-pointer shrink-0"
+                  />
+                </label>
+                {shakePermissionStatus === 'needs_prompt' && (
+                  <button
+                    type="button"
+                    onClick={onRequestShakePermission}
+                    className="w-full py-2 px-3 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-300 font-bold text-[11px] transition-colors cursor-pointer"
+                  >
+                    Allow Motion Sensor for Shake Shield
+                  </button>
+                )}
+                {shakePermissionStatus === 'denied' && (
+                  <p className="text-[11px] text-amber-400">Motion sensor access was blocked by browser settings.</p>
+                )}
+              </div>
+
+              {/* Private Chat & Media Blur Mode */}
+              <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-bold text-white flex items-center gap-1.5">
+                      <EyeOff size={13} className="text-purple-400" />
+                      <span>Private Chat &amp; Media Blur</span>
+                    </p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">Blurs DMs, images &amp; call previews when cursor leaves or locked (hover peeks)</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onTogglePrivacyBlurLocked}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
+                      privacyBlurLocked
+                        ? 'bg-purple-600 text-white'
+                        : 'bg-white/10 hover:bg-white/15 text-zinc-200'
+                    }`}
+                  >
+                    {privacyBlurLocked ? 'Locked (Alt+B)' : 'Lock Blur'}
+                  </button>
+                </div>
+                <label className="flex items-center justify-between gap-3 pt-1 border-t border-white/10 cursor-pointer">
+                  <span className="text-[11px] text-zinc-300 font-medium">Auto-blur whenever cursor leaves browser window</span>
+                  <input
+                    type="checkbox"
+                    checked={privacyBlurAutoOnLeave}
+                    onChange={(e) => onTogglePrivacyBlurAuto(e.target.checked)}
+                    className="w-4 h-4 accent-purple-500 cursor-pointer shrink-0"
+                  />
+                </label>
+              </div>
+
+              {/* Tab Title & Icon Stealth Cloaker */}
+              <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-2.5">
+                <div>
+                  <p className="font-bold text-white">Tab Title &amp; Icon Stealth Cloaker</p>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">Disguise your browser tab title and favicon anytime</p>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(['default', 'classroom', 'docs', 'drive', 'canvas', 'khan'] as const).map((key) => {
+                    const active = tabCloakPreset === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => onChangeTabCloakPreset(key)}
+                        className={`px-2 py-2 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer truncate ${
+                          active
+                            ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
+                            : 'bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/10'
+                        }`}
+                      >
+                        {TAB_CLOAK_PRESETS[key].label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <label className="flex items-center justify-between gap-3 pt-1 border-t border-white/10 cursor-pointer">
+                  <span className="text-[11px] text-zinc-300 font-medium">Auto-cloak to Google Docs when switching to another tab</span>
+                  <input
+                    type="checkbox"
+                    checked={tabAutoCloakOnLeave}
+                    onChange={(e) => onToggleTabAutoCloak(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500 cursor-pointer shrink-0"
+                  />
+                </label>
+              </div>
+
+              <div className="pt-1 flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={onTestTeacherLeak}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs transition-colors cursor-pointer"
+                >
+                  Trigger / Test Teacher Leak
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-zinc-200 font-semibold text-xs transition-colors cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
 function BossKeyClassroomCover({
   isOpen,
   panicKeyMode,
+  teacherLeakReason,
   onDismiss,
 }: {
   isOpen: boolean;
   panicKeyMode: 'both' | 'backquote' | 'tab';
+  teacherLeakReason?: string | null;
   onDismiss: () => void;
 }) {
   if (!isOpen) return null;
@@ -3495,6 +4518,17 @@ function BossKeyClassroomCover({
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
+          <a
+            href="https://classroom.google.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#dadce0] hover:bg-[#f1f3f4] text-[#5f6368] text-xs font-medium transition-colors"
+            title="Open real Google Classroom in a new tab"
+          >
+            <span className="hidden sm:inline">Open Google Classroom</span>
+            <span className="sm:hidden">Classroom</span>
+            <ExternalLink size={13} />
+          </a>
           <button
             type="button"
             onClick={onDismiss}
@@ -3551,6 +4585,23 @@ function BossKeyClassroomCover({
           ))}
         </div>
       </main>
+
+      {/* Clear Return & Re-enable Sound Action Bar */}
+      <div className="sticky bottom-4 px-4 pb-2 flex justify-center pointer-events-none">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 px-4 py-2.5 rounded-2xl bg-white/95 backdrop-blur-md border border-[#dadce0] shadow-lg">
+          <span className="text-xs text-[#5f6368]">
+            {teacherLeakReason ? 'Shield active · Sound muted · Session paused safely' : `Sound muted · Shortcut: ${shortcutText}`}
+          </span>
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1967d2] hover:bg-[#1557b0] text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+          >
+            <Volume2 size={15} />
+            <span>Return to GalaxyTok &amp; Re-enable Sound</span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

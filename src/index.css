@@ -484,3 +484,26 @@ html.low-quality .gt-eq-bar {
 html.story-mode-fullscreen * {
   animation: none !important;
 }
+
+/* ======================================================
+   PRIVACY BLUR MODE: DMs, IMAGES & CALL PREVIEWS
+   ====================================================== */
+html[data-privacy-blur="true"] .privacy-blur-target,
+html[data-privacy-blur="true"] #main-content img:not(.no-privacy-blur),
+html[data-privacy-blur="true"] #main-content video:not(.no-privacy-blur) {
+  filter: blur(18px) brightness(0.78);
+  transition: filter 0.16s ease;
+}
+
+html[data-privacy-blur="true"] .privacy-blur-target img,
+html[data-privacy-blur="true"] .privacy-blur-target video {
+  filter: none !important;
+}
+
+html[data-privacy-blur="true"] .privacy-blur-target:hover,
+html[data-privacy-blur="true"] .privacy-blur-target:focus-within,
+html[data-privacy-blur="true"] #main-content img:not(.no-privacy-blur):hover,
+html[data-privacy-blur="true"] #main-content video:not(.no-privacy-blur):hover {
+  filter: blur(0px) brightness(1);
+}
+

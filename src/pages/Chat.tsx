@@ -1370,7 +1370,7 @@ export function Chat() {
                     <img src={sender?.avatarUrl || undefined} alt="" className="w-8 h-8 rounded-full mb-1 bg-zinc-200 dark:bg-zinc-800 object-cover shrink-0" />
                   )}
                   <div className="relative group flex flex-col">
-                    <div className={`relative rounded-2xl px-4 py-3 ${isMe ? 'bg-pink-600 text-white rounded-br-sm' : 'bg-zinc-100 dark:bg-zinc-800 rounded-bl-sm shadow-sm'}`}>
+                    <div className={`relative rounded-2xl px-4 py-3 privacy-blur-target ${isMe ? 'bg-pink-600 text-white rounded-br-sm' : 'bg-zinc-100 dark:bg-zinc-800 rounded-bl-sm shadow-sm'}`}>
                       {/* Quoted Reply Block (#1) */}
                       {m.replyTo && (
                         <button

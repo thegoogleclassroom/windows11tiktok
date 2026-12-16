@@ -103,9 +103,11 @@ const getAvatarUrl = (user?: { avatarUrl?: string; username?: string }) => {
 };
 
 export function CallOverlay() {
-  const { isCalling, setIsCalling, callData, currentUser, setCallData, selectedCameraId } = useAppStore();
+  const { isCalling, setIsCalling, callData, currentUser, setCallData, selectedCameraId, panicMode } = useAppStore();
   const [isMuted, setIsMuted] = useState(false);
   const [isDeafened, setIsDeafened] = useState(false);
+  const shouldMuteRemoteRef = useRef<boolean>(false);
+  shouldMuteRemoteRef.current = isDeafened || panicMode;
   const [isCameraOn, setIsCameraOn] = useState(false);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -282,7 +284,7 @@ export function CallOverlay() {
       if (audioEl.srcObject !== remoteStream.current) {
         audioEl.srcObject = remoteStream.current;
       }
-      audioEl.muted = isDeafened;
+      audioEl.muted = shouldMuteRemoteRef.current;
       audioEl.volume = 1;
       if (audioEl.paused) {
         audioEl.play().then(() => {
@@ -449,7 +451,7 @@ export function CallOverlay() {
 
       // Unlock audio element synchronously/early while near user click gesture
       if (remoteAudioRef.current) {
-        remoteAudioRef.current.muted = false;
+        remoteAudioRef.current.muted = shouldMuteRemoteRef.current;
       }
 
       const newPc = new RTCPeerConnection(servers);
@@ -715,7 +717,7 @@ export function CallOverlay() {
 
     // Unlock audio element directly inside click handler gesture
     if (remoteAudioRef.current) {
-      remoteAudioRef.current.muted = false;
+      remoteAudioRef.current.muted = shouldMuteRemoteRef.current;
     }
 
     setCallStatus('active');
@@ -1149,9 +1151,9 @@ export function CallOverlay() {
 
   useEffect(() => {
     if (remoteAudioRef.current) {
-      remoteAudioRef.current.muted = isDeafened;
+      remoteAudioRef.current.muted = isDeafened || panicMode;
     }
-  }, [isDeafened]);
+  }, [isDeafened, panicMode]);
 
   if (!isCalling || !callData) return null;
 
@@ -1238,7 +1240,7 @@ export function CallOverlay() {
         <div className="flex-1 min-h-0 relative bg-[#1E1F22] flex flex-col items-center justify-center p-3 sm:p-6 overflow-hidden">
           {callStatus === 'ringing' ? (
             /* Incoming Ringing Screen with Big Crisp Profile Picture */
-            <div className="flex flex-col items-center gap-6 my-auto text-center animate-in zoom-in-95 duration-200">
+            <div className="flex flex-col items-center gap-6 my-auto text-center animate-in zoom-in-95 duration-200 privacy-blur-target">
               <div className="relative">
                 <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-full overflow-hidden border-4 border-[#23A559] shadow-[0_0_40px_rgba(35,165,89,0.4)] relative">
                   <img 
@@ -1348,7 +1350,7 @@ export function CallOverlay() {
               </div>
 
               {/* High-Definition Screen Share Stage */}
-              <div className="flex-1 min-h-0 w-full bg-black rounded-3xl overflow-hidden border border-white/15 relative flex items-center justify-center shadow-2xl">
+              <div className="flex-1 min-h-0 w-full bg-black rounded-3xl overflow-hidden border border-white/15 relative flex items-center justify-center shadow-2xl privacy-blur-target">
                 {isScreenSharing ? (
                   /* YOU are sharing screen */
                   <>
@@ -1395,7 +1397,7 @@ export function CallOverlay() {
                ======================================================== */
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-8 w-full max-w-5xl h-full items-center justify-center">
               {/* Tile 1: Local User (You) */}
-              <div className="w-full h-full max-h-[440px] bg-[#2B2D31] rounded-3xl overflow-hidden border border-white/10 flex flex-col items-center justify-center p-6 relative shadow-xl group">
+              <div className="w-full h-full max-h-[440px] bg-[#2B2D31] rounded-3xl overflow-hidden border border-white/10 flex flex-col items-center justify-center p-6 relative shadow-xl group privacy-blur-target">
                 {isCameraOn ? (
                   /* Camera active */
                   <div className="w-full h-full relative rounded-2xl overflow-hidden bg-black flex items-center justify-center">
@@ -1449,7 +1451,7 @@ export function CallOverlay() {
               </div>
 
               {/* Tile 2: Remote User (Other Person) */}
-              <div className="w-full h-full max-h-[440px] bg-[#2B2D31] rounded-3xl overflow-hidden border border-white/10 flex flex-col items-center justify-center p-6 relative shadow-xl group">
+              <div className="w-full h-full max-h-[440px] bg-[#2B2D31] rounded-3xl overflow-hidden border border-white/10 flex flex-col items-center justify-center p-6 relative shadow-xl group privacy-blur-target">
                 {remoteMedia === 'camera' || (hasRemoteVideo && remoteMedia !== 'none') ? (
                   /* Remote Camera active */
                   <div className="w-full h-full relative rounded-2xl overflow-hidden bg-black flex items-center justify-center">

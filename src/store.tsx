@@ -51,6 +51,12 @@ type AppState = {
   setIsStoryModeFullscreen: (val: boolean) => void;
   isWindows11Covering: boolean;
   setIsWindows11Covering: (val: boolean) => void;
+  privacyBlurAutoOnLeave: boolean;
+  setPrivacyBlurAutoOnLeave: (val: boolean) => void;
+  privacyBlurLocked: boolean;
+  setPrivacyBlurLocked: (val: boolean) => void;
+  togglePrivacyBlurLocked: () => void;
+  isPrivacyBlurred: boolean;
 };
 
 const StoreContext = createContext<AppState | null>(null);
@@ -69,9 +75,91 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isCalling, setIsCalling] = useState(false);
   const [callData, setCallData] = useState<{ user: User; type: 'voice' | 'video' } | null>(null);
   const [listenAlongHostId, setListenAlongHostId] = useState<string | null>(null);
-  const [panicMode, setPanicMode] = useState(false);
+  const [panicMode, setPanicModeState] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('ct_teacher_leak_waiting') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setPanicMode = (val: boolean) => {
+    setPanicModeState(val);
+    if (!val) {
+      try {
+        sessionStorage.removeItem('ct_teacher_leak_waiting');
+      } catch {}
+    }
+  };
   const [isStoryModeFullscreen, setIsStoryModeFullscreen] = useState(false);
   const [isWindows11Covering, setIsWindows11Covering] = useState(false);
+  const [privacyBlurAutoOnLeave, setPrivacyBlurAutoOnLeaveState] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ct_privacy_blur_auto') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const setPrivacyBlurAutoOnLeave = (val: boolean) => {
+    setPrivacyBlurAutoOnLeaveState(val);
+    try {
+      localStorage.setItem('ct_privacy_blur_auto', String(val));
+    } catch {}
+  };
+  const [privacyBlurLocked, setPrivacyBlurLocked] = useState(false);
+  const [cursorOutsideWindow, setCursorOutsideWindow] = useState(false);
+  const togglePrivacyBlurLocked = () => setPrivacyBlurLocked((prev) => !prev);
+  const isPrivacyBlurred =
+    !isStoryModeFullscreen &&
+    !isWindows11Covering &&
+    !panicMode &&
+    (privacyBlurLocked || (privacyBlurAutoOnLeave && cursorOutsideWindow));
+
+  useEffect(() => {
+    if (!privacyBlurAutoOnLeave || isStoryModeFullscreen || isWindows11Covering) {
+      setCursorOutsideWindow(false);
+      return;
+    }
+
+    const handleMouseLeave = (e: MouseEvent) => {
+      const outOfBounds =
+        e.clientX <= 0 ||
+        e.clientY <= 0 ||
+        e.clientX >= window.innerWidth ||
+        e.clientY >= window.innerHeight;
+      if (outOfBounds || (!e.relatedTarget && document.activeElement?.tagName !== 'IFRAME')) {
+        setCursorOutsideWindow(true);
+      }
+    };
+
+    const handleMouseEnter = () => {
+      setCursorOutsideWindow(false);
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        setCursorOutsideWindow(true);
+      }
+    };
+
+    document.documentElement.addEventListener('mouseleave', handleMouseLeave);
+    document.documentElement.addEventListener('mouseenter', handleMouseEnter);
+    window.addEventListener('pointerdown', handleMouseEnter, { passive: true });
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      document.documentElement.removeEventListener('mouseleave', handleMouseLeave);
+      document.documentElement.removeEventListener('mouseenter', handleMouseEnter);
+      window.removeEventListener('pointerdown', handleMouseEnter);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [privacyBlurAutoOnLeave, isStoryModeFullscreen, isWindows11Covering]);
+
+  useEffect(() => {
+    document.documentElement.dataset.privacyBlur = isPrivacyBlurred ? 'true' : 'false';
+    return () => {
+      delete document.documentElement.dataset.privacyBlur;
+    };
+  }, [isPrivacyBlurred]);
   const [panicKeyMode, setPanicKeyModeState] = useState<'both' | 'backquote' | 'tab'>(() => {
     try {
       const saved = localStorage.getItem('ct_panic_key_mode');
@@ -85,7 +173,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('ct_panic_key_mode', mode);
     } catch {}
   };
-  const togglePanicMode = () => setPanicMode((prev) => !prev);
+  const togglePanicMode = () => {
+    setPanicModeState((prev) => {
+      const next = !prev;
+      if (!next) {
+        try {
+          sessionStorage.removeItem('ct_teacher_leak_waiting');
+        } catch {}
+      }
+      return next;
+    });
+  };
   const [selectedCameraId, setSelectedCameraIdState] = useState<string>(() => {
     return localStorage.getItem('preferredCameraId') || '';
   });
@@ -329,7 +427,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       isStoryModeFullscreen,
       setIsStoryModeFullscreen,
       isWindows11Covering,
-      setIsWindows11Covering
+      setIsWindows11Covering,
+      privacyBlurAutoOnLeave,
+      setPrivacyBlurAutoOnLeave,
+      privacyBlurLocked,
+      setPrivacyBlurLocked,
+      togglePrivacyBlurLocked,
+      isPrivacyBlurred
     }}>
       {children}
     </StoreContext.Provider>
