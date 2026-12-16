@@ -1367,10 +1367,10 @@ export function Chat() {
                 )}
                 <div className={`flex items-end gap-2 max-w-[85%] ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
                   {!isMe && (
-                    <img src={sender?.avatarUrl || undefined} alt="" className="w-8 h-8 rounded-full mb-1 bg-zinc-200 dark:bg-zinc-800 object-cover shrink-0" />
+                    <img src={sender?.avatarUrl || undefined} alt="" className="w-8 h-8 rounded-full mb-1 bg-zinc-200 dark:bg-zinc-800 object-cover shrink-0 privacy-dm-blur" />
                   )}
                   <div className="relative group flex flex-col">
-                    <div className={`relative rounded-2xl px-4 py-3 privacy-blur-target ${isMe ? 'bg-pink-600 text-white rounded-br-sm' : 'bg-zinc-100 dark:bg-zinc-800 rounded-bl-sm shadow-sm'}`}>
+                    <div tabIndex={0} className={`relative rounded-2xl px-4 py-3 privacy-blur-target privacy-dm-blur focus:outline-none ${isMe ? 'bg-pink-600 text-white rounded-br-sm' : 'bg-zinc-100 dark:bg-zinc-800 rounded-bl-sm shadow-sm'}`}>
                       {/* Quoted Reply Block (#1) */}
                       {m.replyTo && (
                         <button

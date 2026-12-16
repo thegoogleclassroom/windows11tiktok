@@ -57,6 +57,7 @@ type AppState = {
   setPrivacyBlurLocked: (val: boolean) => void;
   togglePrivacyBlurLocked: () => void;
   isPrivacyBlurred: boolean;
+  isDmPrivacyBlurred: boolean;
 };
 
 const StoreContext = createContext<AppState | null>(null);
@@ -105,14 +106,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('ct_privacy_blur_auto', String(val));
     } catch {}
   };
-  const [privacyBlurLocked, setPrivacyBlurLocked] = useState(false);
+  const [privacyBlurLocked, setPrivacyBlurLockedState] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ct_privacy_blur_locked') !== 'false';
+    } catch {
+      return true;
+    }
+  });
   const [cursorOutsideWindow, setCursorOutsideWindow] = useState(false);
-  const togglePrivacyBlurLocked = () => setPrivacyBlurLocked((prev) => !prev);
+  const setPrivacyBlurLocked = (val: boolean) => {
+    setPrivacyBlurLockedState(val);
+    try {
+      localStorage.setItem('ct_privacy_blur_locked', String(val));
+    } catch {}
+  };
+  const togglePrivacyBlurLocked = () => {
+    setPrivacyBlurLockedState((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('ct_privacy_blur_locked', String(next));
+      } catch {}
+      return next;
+    });
+  };
   const isPrivacyBlurred =
     !isStoryModeFullscreen &&
     !isWindows11Covering &&
     !panicMode &&
     (privacyBlurLocked || (privacyBlurAutoOnLeave && cursorOutsideWindow));
+  const isDmPrivacyBlurred =
+    !isStoryModeFullscreen &&
+    !isWindows11Covering &&
+    !panicMode;
 
   useEffect(() => {
     if (!privacyBlurAutoOnLeave || isStoryModeFullscreen || isWindows11Covering) {
@@ -156,10 +181,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     document.documentElement.dataset.privacyBlur = isPrivacyBlurred ? 'true' : 'false';
+    document.documentElement.dataset.dmPrivacyBlur = isDmPrivacyBlurred ? 'true' : 'false';
     return () => {
       delete document.documentElement.dataset.privacyBlur;
+      delete document.documentElement.dataset.dmPrivacyBlur;
     };
-  }, [isPrivacyBlurred]);
+  }, [isPrivacyBlurred, isDmPrivacyBlurred]);
   const [panicKeyMode, setPanicKeyModeState] = useState<'both' | 'backquote' | 'tab'>(() => {
     try {
       const saved = localStorage.getItem('ct_panic_key_mode');
@@ -433,7 +460,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       privacyBlurLocked,
       setPrivacyBlurLocked,
       togglePrivacyBlurLocked,
-      isPrivacyBlurred
+      isPrivacyBlurred,
+      isDmPrivacyBlurred
     }}>
       {children}
     </StoreContext.Provider>

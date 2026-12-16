@@ -490,20 +490,25 @@ html.story-mode-fullscreen * {
    ====================================================== */
 html[data-privacy-blur="true"] .privacy-blur-target,
 html[data-privacy-blur="true"] #main-content img:not(.no-privacy-blur),
-html[data-privacy-blur="true"] #main-content video:not(.no-privacy-blur) {
+html[data-privacy-blur="true"] #main-content video:not(.no-privacy-blur),
+html[data-dm-privacy-blur="true"] .privacy-dm-blur {
   filter: blur(18px) brightness(0.78);
   transition: filter 0.16s ease;
 }
 
 html[data-privacy-blur="true"] .privacy-blur-target img,
-html[data-privacy-blur="true"] .privacy-blur-target video {
+html[data-privacy-blur="true"] .privacy-blur-target video,
+html[data-dm-privacy-blur="true"] .privacy-dm-blur img,
+html[data-dm-privacy-blur="true"] .privacy-dm-blur video {
   filter: none !important;
 }
 
 html[data-privacy-blur="true"] .privacy-blur-target:hover,
 html[data-privacy-blur="true"] .privacy-blur-target:focus-within,
 html[data-privacy-blur="true"] #main-content img:not(.no-privacy-blur):hover,
-html[data-privacy-blur="true"] #main-content video:not(.no-privacy-blur):hover {
+html[data-privacy-blur="true"] #main-content video:not(.no-privacy-blur):hover,
+html[data-dm-privacy-blur="true"] .privacy-dm-blur:hover,
+html[data-dm-privacy-blur="true"] .privacy-dm-blur:focus-within {
   filter: blur(0px) brightness(1);
 }
 

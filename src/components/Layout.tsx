@@ -1882,6 +1882,24 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   {teacherDetectorEnabled ? 'Auto' : 'Off'}
                 </span>
               </button>
+              <button
+                type="button"
+                onClick={togglePrivacyBlurLocked}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold text-xs transition-colors cursor-pointer"
+                title="Toggle General Privacy Blur (Alt + B). DM Blur stays ON for screenshot safety."
+              >
+                <span className="flex items-center gap-2">
+                  <EyeOff size={14} className={privacyBlurLocked ? 'text-purple-500' : 'text-zinc-400'} />
+                  <span>Privacy Blur</span>
+                </span>
+                <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                  privacyBlurLocked
+                    ? 'bg-purple-500/15 text-purple-500'
+                    : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'
+                }`}>
+                  {privacyBlurLocked ? 'On' : 'DM Safe'}
+                </span>
+              </button>
               <div className="flex flex-wrap gap-x-2 gap-y-1">
                 <span className="hover:underline cursor-pointer">About</span>
                 <span className="hover:underline cursor-pointer">Newsroom</span>
@@ -2386,17 +2404,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
             } catch {}
           }}
         />
-      )}
-      {!isStoryModeFullscreen && !panicMode && privacyBlurLocked && (
-        <button
-          type="button"
-          onClick={() => setPrivacyBlurLocked(false)}
-          className="fixed bottom-20 md:bottom-4 left-4 z-[2400] px-3.5 py-2 rounded-xl bg-zinc-950/90 hover:bg-zinc-900 text-white text-xs font-bold shadow-xl border border-purple-400/40 flex items-center gap-2 transition-all cursor-pointer"
-          title="Unlock Private Chat & Media Blur (Alt + B)"
-        >
-          <EyeOff size={14} className="text-purple-400" />
-          <span>Privacy Blur Locked · Click or Alt+B</span>
-        </button>
       )}
       {!isStoryModeFullscreen && isStaffOrOwner && isWindows11GlobalActive && win11StaffBypass && (
         <button
@@ -4459,7 +4466,7 @@ function SecurityShieldModal({
                       <EyeOff size={13} className="text-purple-400" />
                       <span>Private Chat &amp; Media Blur</span>
                     </p>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">Blurs DMs, images &amp; call previews when cursor leaves or locked (hover peeks)</p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">Active by default. Turning it off unblurs feeds &amp; calls, while DM Blur always stays ON for screenshot safety.</p>
                   </div>
                   <button
                     type="button"
@@ -4470,7 +4477,7 @@ function SecurityShieldModal({
                         : 'bg-white/10 hover:bg-white/15 text-zinc-200'
                     }`}
                   >
-                    {privacyBlurLocked ? 'Locked (Alt+B)' : 'Lock Blur'}
+                    {privacyBlurLocked ? 'On (Alt+B)' : 'Off · DM Safe'}
                   </button>
                 </div>
                 <label className="flex items-center justify-between gap-3 pt-1 border-t border-white/10 cursor-pointer">
@@ -4676,13 +4683,27 @@ function BossKeyClassroomCover({
   );
 }
 
+function AnimatedPreviewDisclaimer() {
+  return (
+    <div className="rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3 py-2 flex items-center gap-2 text-[11px] text-cyan-700 dark:text-cyan-300">
+      <Film size={13} className="text-cyan-500 shrink-0" />
+      <span>
+        <strong>Animated UI Notice:</strong> This animation is not 100% accurate and will be replaced with an actual video soon.
+      </span>
+    </div>
+  );
+}
+
 function TeacherLeakAnimatedPreview() {
   return (
     <div className="relative h-44 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 p-3 flex items-center justify-center select-none">
-      {/* Simulated GalaxyTok feed underneath */}
+      {/* Simulated GalaxyTok feed underneath + Camera Teacher lens indicator */}
       <div className="w-full h-full rounded-xl bg-gradient-to-br from-purple-950/60 via-zinc-900 to-zinc-950 border border-white/5 p-3 flex flex-col justify-between">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] font-bold text-zinc-400">GalaxyTok · Watching</span>
+          <span className="text-[10px] font-bold text-zinc-400 flex items-center gap-1.5">
+            <Camera size={11} className="text-sky-400" />
+            <span>Camera Teacher Detector</span>
+          </span>
           <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-400">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Scanning
           </span>
@@ -4973,7 +4994,7 @@ export function TeacherBypassToolsPage() {
               </span>
             </div>
             <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-2xl">
-              Explore every GalaxyTok classroom stealth tool, learn exactly what each protection does, test it live, and preview animated UI demonstrations.
+              Explore every GalaxyTok classroom stealth tool, learn what each protection does, test it live, and preview animated UI demonstrations.
             </p>
           </div>
 
@@ -4987,68 +5008,58 @@ export function TeacherBypassToolsPage() {
           </button>
         </div>
 
-        {/* Required Red BETA Warning */}
-        <div className="rounded-2xl border-2 border-red-500/70 bg-red-500/10 p-4 flex items-start gap-3.5 shadow-sm">
-          <div className="px-2.5 py-1 rounded-lg bg-red-600 text-white text-xs font-black uppercase tracking-wider shrink-0 mt-0.5">
-            BETA
-          </div>
-          <div className="space-y-1">
-            <p className="text-sm sm:text-base font-black text-red-600 dark:text-red-400">
-              This feature is still work in progress, and might detect you as an teacher or other students.
-            </p>
-            <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
-              Automatic detection signals are actively being tuned. False triggers can happen when movement, lighting, or browser windows shift suddenly—use manual Boss Key shortcuts whenever you want zero false alarms.
-            </p>
-          </div>
-        </div>
-
-        {/* Camera Disclaimer + Animated Video Notice */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 flex items-start gap-3">
-            <Camera size={20} className="text-amber-500 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="text-xs font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                Camera Disclaimer
-              </p>
-              <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
-                Optional Camera Approach Motion Guard is <strong>OFF by default</strong> and only runs locally in your browser if you turn it on and grant camera access. No images or video are ever recorded, stored, or uploaded. Because it checks rough pixel motion changes, it may falsely trigger on you, other students walking behind you, or sudden lighting changes.
-              </p>
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-cyan-500/40 bg-cyan-500/10 p-4 flex items-start gap-3">
-            <Film size={20} className="text-cyan-500 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="text-xs font-black uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
-                Animated UI Preview Notice
-              </p>
-              <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
-                Please note: the animated UI previews below are <strong>not 100% accurate</strong> to exact live timings or every screen element—they are custom showcase animations and <strong>will be replaced with an actual video soon</strong>.
-              </p>
-            </div>
-          </div>
-        </div>
-
         {/* Showcase Feature Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* 1. Auto Teacher Leak Detector */}
-          <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-4 shadow-sm">
+          {/* 1. Camera Teacher & Auto Leak Detector */}
+          <div className="md:col-span-2 rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-3.5 shadow-sm">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-red-500/15 text-red-500 flex items-center justify-center shrink-0">
-                  <AlertTriangle size={18} />
+                  <Camera size={18} />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h2 className="text-base font-black text-zinc-900 dark:text-white">Auto Teacher Leak Detector</h2>
+                    <h2 className="text-base font-black text-zinc-900 dark:text-white">Camera Teacher &amp; Auto Leak Detector</h2>
                     <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black uppercase">BETA</span>
                   </div>
-                  <p className="text-[11px] font-mono text-zinc-500">Shortcut: Shift + ~</p>
+                  <p className="text-[11px] font-mono text-zinc-500">Shortcut: Shift + ~ · Background + Opt-in Camera Detector</p>
                 </div>
               </div>
             </div>
 
+            {/* Camera Disclaimer ABOVE the Camera Detector */}
+            <div className="rounded-2xl border border-amber-500/45 bg-amber-500/10 p-3.5 flex items-start gap-3">
+              <Camera size={18} className="text-amber-500 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-xs font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                  Camera Disclaimer
+                </p>
+                <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                  Optional Camera Approach Motion Guard is <strong>OFF by default</strong> and only runs locally in your browser if you turn it on and grant camera access. No images or video are ever recorded, stored, or uploaded. Because it checks rough pixel motion changes, it may falsely trigger on you, other students walking behind you, or sudden lighting changes.
+                </p>
+              </div>
+            </div>
+
+            {/* Animated Disclaimer ABOVE the UI animation */}
+            <AnimatedPreviewDisclaimer />
+
+            {/* Camera Teacher Detector Animation */}
             <TeacherLeakAnimatedPreview />
+
+            {/* Red BETA Disclaimer UNDER the Camera Teacher */}
+            <div className="rounded-2xl border-2 border-red-500/70 bg-red-500/10 p-3.5 flex items-start gap-3">
+              <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-black uppercase tracking-wider shrink-0 mt-0.5">
+                BETA
+              </span>
+              <div className="space-y-0.5">
+                <p className="text-xs sm:text-sm font-black text-red-600 dark:text-red-400">
+                  This feature is still work in progress, and might detect you as an teacher or other students.
+                </p>
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                  Automatic &amp; camera detection signals are actively being tuned—use manual Boss Key shortcuts whenever you want zero false triggers.
+                </p>
+              </div>
+            </div>
 
             <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
               Runs in the background checking for classroom monitoring overlays, split-screen lock events, and optional camera motion. When triggered, a black <strong>&ldquo;Teacher Leak&rdquo;</strong> box zooms full-screen into bold red <strong>&ldquo;Teacher Screen Leak&rdquo;</strong> + <em>&ldquo;Taking you to an Educational Site Quickly!!&rdquo;</em>, mutes sound, opens Google Classroom after 2 seconds, and leaves the fake Classroom return screen ready.
@@ -5065,15 +5076,15 @@ export function TeacherBypassToolsPage() {
               <button
                 type="button"
                 onClick={() => triggerEvent('galaxytok:open-security-shield')}
-                className="py-2.5 px-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-bold transition-colors cursor-pointer"
+                className="py-2.5 px-4 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-bold transition-colors cursor-pointer"
               >
-                Configure
+                Configure Camera &amp; Detector
               </button>
             </div>
           </div>
 
           {/* 2. Boss Key */}
-          <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-4 shadow-sm">
+          <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-3.5 shadow-sm">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
@@ -5088,6 +5099,7 @@ export function TeacherBypassToolsPage() {
               </div>
             </div>
 
+            <AnimatedPreviewDisclaimer />
             <BossKeyAnimatedPreview />
 
             <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
@@ -5106,7 +5118,7 @@ export function TeacherBypassToolsPage() {
           </div>
 
           {/* 3. Device Shake Shield */}
-          <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-4 shadow-sm">
+          <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-3.5 shadow-sm">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
@@ -5119,6 +5131,7 @@ export function TeacherBypassToolsPage() {
               </div>
             </div>
 
+            <AnimatedPreviewDisclaimer />
             <ShakeShieldAnimatedPreview />
 
             <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
@@ -5137,7 +5150,7 @@ export function TeacherBypassToolsPage() {
           </div>
 
           {/* 4. Private Chat & Media Blur */}
-          <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-4 shadow-sm">
+          <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-3.5 shadow-sm">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-purple-500/15 text-purple-500 flex items-center justify-center shrink-0">
@@ -5145,18 +5158,19 @@ export function TeacherBypassToolsPage() {
                 </div>
                 <div>
                   <h2 className="text-base font-black text-zinc-900 dark:text-white">Private Chat &amp; Media Blur</h2>
-                  <p className="text-[11px] font-mono text-zinc-500">Shortcut: Alt + B · Auto Cursor-Leave</p>
+                  <p className="text-[11px] font-mono text-zinc-500">Default: Active · Shortcut: Alt + B</p>
                 </div>
               </div>
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${privacyBlurLocked ? 'bg-purple-600 text-white' : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500'}`}>
-                {privacyBlurLocked ? 'Locked Blur' : 'Auto'}
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${privacyBlurLocked ? 'bg-purple-600 text-white' : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}`}>
+                {privacyBlurLocked ? 'On (Default)' : 'Off · DM Safe'}
               </span>
             </div>
 
+            <AnimatedPreviewDisclaimer />
             <PrivacyBlurAnimatedPreview />
 
             <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
-              Blurs Direct Message conversations, chat media attachments, and call previews whenever you lock it or move your pointer off the page. Hover over any single blurred bubble or photo to read just that item without exposing the rest.
+              Active by default to blur media, call previews, and Direct Messages until hovered. Turning general blur off unblurs feeds &amp; calls, while <strong>DM Blur stays ON</strong> so others stay protected from screenshots.
             </p>
 
             <div className="mt-auto flex flex-wrap gap-2 pt-1">
@@ -5165,13 +5179,13 @@ export function TeacherBypassToolsPage() {
                 onClick={togglePrivacyBlurLocked}
                 className="flex-1 py-2.5 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-black transition-colors cursor-pointer"
               >
-                {privacyBlurLocked ? 'Unlock Privacy Blur (Alt + B)' : 'Lock Privacy Blur Now (Alt + B)'}
+                {privacyBlurLocked ? 'Turn Off General Blur (Keep DM Blur)' : 'Turn On Full Blur (Default · Alt + B)'}
               </button>
             </div>
           </div>
 
           {/* 5. Tab Title & Icon Stealth Cloaker */}
-          <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-4 shadow-sm">
+          <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-3.5 shadow-sm">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-cyan-500/15 text-cyan-500 flex items-center justify-center shrink-0">
@@ -5184,6 +5198,7 @@ export function TeacherBypassToolsPage() {
               </div>
             </div>
 
+            <AnimatedPreviewDisclaimer />
             <TabCloakerAnimatedPreview />
 
             <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
@@ -5202,7 +5217,7 @@ export function TeacherBypassToolsPage() {
           </div>
 
           {/* 6. Global Windows 11 Mode */}
-          <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-4 shadow-sm">
+          <div className="md:col-span-2 rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-3.5 shadow-sm">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-blue-500/15 text-blue-500 flex items-center justify-center shrink-0">
@@ -5215,6 +5230,7 @@ export function TeacherBypassToolsPage() {
               </div>
             </div>
 
+            <AnimatedPreviewDisclaimer />
             <Windows11AnimatedPreview />
 
             <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
