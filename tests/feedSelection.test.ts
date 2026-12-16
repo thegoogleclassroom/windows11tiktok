@@ -40,6 +40,32 @@ describe('normalizeYoutubeShorts', () => {
     assert.equal(result[0].youtubeId, 'abc123');
     assert.equal(result[0].id.videoId, 'abc123');
   });
+
+  it('excludes full music songs by default unless allowMusic is explicitly enabled', () => {
+    const items = [
+      {
+        id: { videoId: 'hack01' },
+        snippet: { title: '5 Clever Desk Organization Life Hacks', channelTitle: 'Daily Hacks', channelId: 'c1' },
+        status: { embeddable: true },
+      },
+      {
+        id: { videoId: 'song01' },
+        snippet: { title: 'Artist - Hit Song (Official Music Video)', channelTitle: 'ArtistVEVO', channelId: 'c2' },
+        status: { embeddable: true },
+      },
+      {
+        id: { videoId: 'song02' },
+        snippet: { title: 'Track Title (Official Audio) ft. Guest', channelTitle: 'Artist - Topic', channelId: 'c3' },
+        status: { embeddable: true },
+      },
+    ];
+
+    const defaultFeed = normalizeYoutubeShorts(items);
+    assert.deepEqual(defaultFeed.map((v) => v.youtubeId), ['hack01']);
+
+    const musicEnabledFeed = normalizeYoutubeShorts(items, undefined, { allowMusic: true });
+    assert.deepEqual(musicEnabledFeed.map((v) => v.youtubeId), ['hack01', 'song01', 'song02']);
+  });
 });
 
 describe('User Join Date & Online Activity Tracking', () => {

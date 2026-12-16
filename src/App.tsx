@@ -8,8 +8,8 @@ import { ExternalLink, Copy, Check } from 'lucide-react';
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import { AppProvider, useAppStore } from './store';
-import { Layout } from './components/Layout';
-import { Home } from './pages/Home';
+import { Layout, TeacherBypassToolsPage } from './components/Layout';
+import { Home, FriendsPage } from './pages/Home';
 import { Explore } from './pages/Explore';
 import { Upload } from './pages/Upload';
 import { Profile } from './pages/Profile';
@@ -191,6 +191,8 @@ export default function App() {
           <Layout>
             <Routes>
               <Route path="/" element={<Home />} />
+              <Route path="/friends" element={<FriendsPage />} />
+              <Route path="/teacher-tools" element={<TeacherBypassToolsPage />} />
               <Route path="/videos/:videoId" element={<Home />} />
               <Route path="/video/:videoId" element={<Home />} />
               <Route path="/explore" element={<Explore />} />

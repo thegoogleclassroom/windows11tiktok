@@ -10,19 +10,36 @@ import { Video, User, WatchParty } from '../types';
 import { useAppStore } from '../store';
 import { 
   Heart, MessageCircle, Share2, Music, Bookmark, Eye, Loader2, Flag, 
-  User as UserIcon, Sparkles, Trash2, Image as ImageIcon, Users, Lock, AlertCircle, Maximize2, Tv
+  User as UserIcon, Sparkles, Trash2, Image as ImageIcon, Users, Lock, AlertCircle, Maximize2, Tv, UserCheck, Search, Compass
 } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Comments } from '../components/Comments';
 import { AIChatPanel } from '../components/AIChatPanel';
 import { StoriesBar } from '../components/StoriesBar';
-import { HolographicBadge, LikeParticles, AmbientGlow, ProfileHoverCard } from '../components/UIPolish';
-import { isFriend } from '../lib/utils';
+import { HolographicBadge, CentralProBadge, LikeParticles, AmbientGlow, ProfileHoverCard } from '../components/UIPolish';
+import { isFriend, isUserOnline } from '../lib/utils';
 import YouTube, { YouTubeEvent, YouTubeProps } from 'react-youtube';
 import { getReports, saveReports } from '../lib/db';
 import { normalizeYoutubeShorts } from '../lib/feed';
 import { FALLBACK_VIDEOS } from '../lib/fallbackVideos';
+
+const DEFAULT_LIFE_HACK_QUERIES = [
+  'clever everyday life hacks shorts',
+  'useful DIY room and desk life hacks',
+  'genius phone and tech life hacks',
+  'smart school and study life hacks',
+  'simple kitchen and home life hacks'
+];
+
+const DEFAULT_LIFE_HACK_VIDEOS = [
+  { videoId: '7eJv7ttdezs', title: 'Smart Life Hacks That Will Simplify Your Life', channelTitle: '5-Minute Crafts', channelId: 'UC295-Dw_tDNtZXFeAPAW6Aw' },
+  { videoId: 'BgNK72IBgNA', title: 'Simple Life Hacks That Will Change Your Life | DIY Life Hacks', channelTitle: 'Blossom', channelId: 'UC2WHjPDvbE6O328n17ZGcfg' },
+  { videoId: '_jjdXWhH0oY', title: 'From Clumsy To Graceful! Useful DIY Life Hacks', channelTitle: 'Blossom', channelId: 'UC2WHjPDvbE6O328n17ZGcfg' },
+  { videoId: 'qlPyP4jnKT8', title: 'Super Cool Old School DIY Hacks That Deserve A Comeback', channelTitle: 'Blossom', channelId: 'UC2WHjPDvbE6O328n17ZGcfg' },
+  { videoId: 'j9Sz_IYJUeo', title: 'DIY Easy Hacks | Incredible Everyday Life Hacks', channelTitle: 'Blossom', channelId: 'UC2WHjPDvbE6O328n17ZGcfg' },
+  { videoId: 'L_LUpnjgPso', title: 'Most Satisfying Everyday Moments & Tricks', channelTitle: 'Satisfying Daily', channelId: 'UCsatisfyingdaily' }
+];
 
 const SONGS = [
   { id: '1', name: 'Summer Vibes', artist: 'Lofi Girl', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3' },
@@ -36,6 +53,13 @@ const failedMediaUrls = new Set<string>();
 export function Home() {
   const { currentUser, introPhase, setIntroPhase, isLoading, setShowAuthModal } = useAppStore();
   const { videoId } = useParams<{ videoId?: string }>();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const feedParam = new URLSearchParams(location.search).get('feed');
+  const feedMode: 'for_you' | 'following' | 'friends' =
+    feedParam === 'following' ? 'following' : feedParam === 'friends' ? 'friends' : 'for_you';
+  const feedModeRef = useRef(feedMode);
+  feedModeRef.current = feedMode;
   const [videos, setVideos] = useState<(Video & { user: User; feedId: string })[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -66,10 +90,19 @@ export function Home() {
   }, []);
 
   const fetchBatch = async (isRefresh = false) => {
+    const activeFeedMode = feedModeRef.current;
+    if (activeFeedMode === 'friends') {
+      setLoadingBatch(false);
+      setLoading(false);
+      setRefreshing(false);
+      setHasMore(false);
+      return;
+    }
+
     if (loadingBatch) return;
     
     // Check for guest swipe limit
-    if (!currentUser && guestSwipeCount.current >= 10) {
+    if (activeFeedMode === 'for_you' && !currentUser && guestSwipeCount.current >= 10) {
       setShowAuthModal(true);
       return;
     }
@@ -79,6 +112,44 @@ export function Home() {
     advanceRequested.current = false;
     
     try {
+      const allDbVideos = await getVideos();
+      const allUsers = await getUsers();
+
+      // FOLLOWING FEED: ONLY videos made by creators the current user follows
+      if (activeFeedMode === 'following') {
+        if (!currentUser) {
+          setVideos([]);
+          setHasMore(false);
+          return;
+        }
+        const followingIds = new Set(Array.isArray(currentUser.following) ? currentUser.following : []);
+        const followedVideos = allDbVideos
+          .filter((video) => {
+            if (video.isYouTube || video.isRemoved) return false;
+            if (!followingIds.has(video.userId)) return false;
+            if (video.videoUrl && failedMediaUrls.has(video.videoUrl)) return false;
+
+            const isStaff = currentUser.role === 'owner' || currentUser.role === 'staff';
+            if (video.visibility === 'only_you' && !isStaff) return false;
+            if (video.visibility === 'friends' && !isStaff) {
+              const videoAuthor = allUsers.find((u) => u.id === video.userId);
+              if (!isFriend(currentUser, videoAuthor)) return false;
+            }
+            return true;
+          })
+          .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+          .map((v) => ({
+            ...v,
+            videoUrl: v.videoData ? URL.createObjectURL(v.videoData) : v.videoUrl,
+            user: allUsers.find((u) => u.id === v.userId) || ({} as User),
+            feedId: `fol_${v.id}`
+          }));
+
+        setVideos(followedVideos);
+        setHasMore(false);
+        return;
+      }
+
       const currentCount = videos.length;
       let targetType: 'ugv' | 'youtube' = 'youtube';
 
@@ -89,8 +160,6 @@ export function Home() {
         targetType = 'ugv';
       }
 
-      const allDbVideos = await getVideos();
-      const allUsers = await getUsers();
       const localViewed = (() => {
         try {
           const shared = JSON.parse(localStorage.getItem('viewedVideos') || '[]') as string[];
@@ -131,6 +200,8 @@ export function Home() {
         try {
           const settings = getCachedAppSettings();
           let feedItems: Array<{videoId?: string; title?: string; channelTitle?: string; channelId?: string}> = [];
+          const hasChosenInterests = Boolean(currentUser?.interests && currentUser.interests.length > 0);
+          const allowMusic = Boolean(currentUser?.interests?.some((i) => /music|dance/i.test(i)));
           
           let staticResponseOk = false;
           if (settings.useCache) {
@@ -147,19 +218,23 @@ export function Home() {
 
           if (!staticResponseOk) {
             let fetchUrl = '/api/youtube-shorts';
-            if (currentUser?.interests && currentUser.interests.length > 0) {
-              const randomInterest = currentUser.interests[Math.floor(Math.random() * currentUser.interests.length)];
+            if (hasChosenInterests) {
+              const randomInterest = currentUser!.interests![Math.floor(Math.random() * currentUser!.interests!.length)];
               let enhancedQuery = randomInterest + ' viral shorts 2026';
               if (/funny|comedy|humor|laughs/i.test(randomInterest)) {
                 enhancedQuery = 'top tier clever comedy memes 2026';
               }
               fetchUrl += `?q=${encodeURIComponent(enhancedQuery)}`;
+            } else {
+              // Guests or logged-in users who haven't chosen interests get Life Hacks (no cringe music songs)
+              const lifeHackQuery = DEFAULT_LIFE_HACK_QUERIES[Math.floor(Math.random() * DEFAULT_LIFE_HACK_QUERIES.length)];
+              fetchUrl += `?q=${encodeURIComponent(lifeHackQuery)}`;
             }
             
             const localResponse = await fetch(fetchUrl);
             if (localResponse.ok) {
               const data = await localResponse.json();
-              feedItems = normalizeYoutubeShorts(data.items || [], seenFeedIds.current).map((item: any) => ({
+              feedItems = normalizeYoutubeShorts(data.items || [], seenFeedIds.current, { allowMusic }).map((item: any) => ({
                 videoId: item.id.videoId,
                 title: item.snippet.title,
                 channelTitle: item.snippet.channelTitle,
@@ -167,13 +242,7 @@ export function Home() {
               }));
               setYoutubeOverloaded(false);
             } else {
-              feedItems = [
-                { videoId: 'dQw4w9WgXcQ', title: 'Never Gonna Give You Up (Viral Short)', channelTitle: 'Rick Astley' },
-                { videoId: 'jNQXAC9IVRw', title: 'Me at the zoo (First YouTube Video)', channelTitle: 'jawed' },
-                { videoId: '9bZkp7q19f0', title: 'Gangnam Style Viral Clip', channelTitle: 'officialpsy' },
-                { videoId: 'L_LUpnjgPso', title: 'Satisfying Moments Compilation', channelTitle: 'Satisfying Daily' },
-                { videoId: 'kJQP7kiw5Fk', title: 'Despacito Epic Cover', channelTitle: 'Music Vibe' }
-              ];
+              feedItems = DEFAULT_LIFE_HACK_VIDEOS;
               setYoutubeOverloaded(false);
             }
           }
@@ -195,8 +264,8 @@ export function Home() {
               id: `yt_${valid.videoId}`,
               userId: 'galaxytok_creator', 
               videoUrl: '', 
-              description: cleanedTitle || 'Trending video on GalaxyTok',
-              tags: ['#viral', '#trending', '#galaxytok'], 
+              description: cleanedTitle || 'Life Hack on GalaxyTok',
+              tags: hasChosenInterests ? ['#viral', '#trending', '#galaxytok'] : ['#lifehacks', '#tips', '#galaxytok'], 
               likes: [], 
               comments: [], 
               timestamp: Date.now(),
@@ -347,13 +416,14 @@ export function Home() {
           console.error("Error loading specific video:", err);
         }
       }
+      setLoading(true);
       setVideos([]);
       setYtPageToken('');
       setHasMore(true);
       fetchBatch(true);
     };
     loadFeed();
-  }, [currentUser?.id, isLoading, videoId]);
+  }, [currentUser?.id, isLoading, videoId, feedMode]);
 
   // Pull to refresh logic
   const [startY, setStartY] = useState(0);
@@ -881,6 +951,10 @@ export function Home() {
     );
   }
 
+  if (feedMode === 'friends') {
+    return <FriendsPage />;
+  }
+
   const handlePostDeleted = (deletedId: string) => {
     setVideos(prev => prev.filter(v => v.id !== deletedId));
   };
@@ -891,6 +965,16 @@ export function Home() {
       <div className="w-full max-w-[500px] shrink-0">
         <StoriesBar />
       </div>
+
+      {feedMode === 'following' && (
+        <div className="w-full max-w-[500px] px-4 py-2 flex items-center justify-between bg-zinc-950/90 border-b border-white/10 text-xs shrink-0">
+          <span className="font-bold text-white flex items-center gap-1.5">
+            <Users size={14} className="text-purple-400" />
+            Following Feed
+          </span>
+          <span className="text-[11px] text-zinc-400">Videos from creators you follow only</span>
+        </div>
+      )}
 
       <motion.div 
         initial={{ opacity: 0 }}
@@ -911,38 +995,263 @@ export function Home() {
             </div>
           </div>
         )}
-        {videos.map((video) => (
-          <VideoItem 
-            key={video.feedId} 
-            video={video} 
-            onDelete={() => handlePostDeleted(video.id)}
-            onSkip={scrollDown}
-          />
-        ))}
+        {feedMode === 'following' && !loading && videos.length === 0 ? (
+          <div className="h-full w-full flex flex-col items-center justify-center p-8 text-center text-white">
+            <div className="w-16 h-16 rounded-2xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400 mb-4">
+              <Users size={30} />
+            </div>
+            {!currentUser ? (
+              <>
+                <h2 className="text-xl font-black mb-2">Sign in for Following</h2>
+                <p className="text-sm text-zinc-400 mb-5 max-w-xs">
+                  Log in to watch videos uploaded exclusively by the creators you follow.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowAuthModal(true)}
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold text-sm cursor-pointer"
+                >
+                  Log in
+                </button>
+              </>
+            ) : (
+              <>
+                <h2 className="text-xl font-black mb-2">No Following Videos Yet</h2>
+                <p className="text-sm text-zinc-400 mb-5 max-w-xs">
+                  {(currentUser.following || []).length === 0
+                    ? 'You are not following any creators yet. Follow people on Explore to see their videos here!'
+                    : 'Creators you follow have not uploaded any videos yet.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate('/explore')}
+                  className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-sm inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Compass size={16} />
+                  <span>Explore Creators</span>
+                </button>
+              </>
+            )}
+          </div>
+        ) : (
+          videos.map((video) => (
+            <VideoItem 
+              key={video.feedId} 
+              video={video} 
+              onDelete={() => handlePostDeleted(video.id)}
+              onSkip={scrollDown}
+            />
+          ))
+        )}
 
         <div ref={endRef} className="h-0 w-full shrink-0 pointer-events-none opacity-0" />
       </motion.div>
       
       {/* Desktop Navigation Arrows */}
-      <div className="hidden md:flex absolute right-8 top-1/2 -translate-y-1/2 flex-col gap-4 z-40">
-        <button 
-          onClick={scrollUp}
-          className="p-4 bg-white/10 dark:bg-zinc-800/80 hover:bg-pink-600 text-white rounded-full transition-all drop-shadow-2xl backdrop-blur-md border border-white/20 hover:scale-110 active:scale-95 group"
-          title="Scroll Up"
+      {videos.length > 1 && (
+        <div className="hidden md:flex absolute right-8 top-1/2 -translate-y-1/2 flex-col gap-4 z-40">
+          <button 
+            onClick={scrollUp}
+            className="p-4 bg-white/10 dark:bg-zinc-800/80 hover:bg-pink-600 text-white rounded-full transition-all drop-shadow-2xl backdrop-blur-md border border-white/20 hover:scale-110 active:scale-95 group"
+            title="Scroll Up"
+          >
+            <svg className="w-8 h-8 transition-transform group-hover:-translate-y-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 15l7-7 7 7" />
+            </svg>
+          </button>
+          <button 
+            onClick={scrollDown}
+            className="p-4 bg-white/10 dark:bg-zinc-800/80 hover:bg-pink-600 text-white rounded-full transition-all drop-shadow-2xl backdrop-blur-md border border-white/20 hover:scale-110 active:scale-95 group"
+            title="Scroll Down"
+          >
+            <svg className="w-8 h-8 transition-transform group-hover:translate-y-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function FriendsPage() {
+  const { currentUser, setShowAuthModal } = useAppStore();
+  const navigate = useNavigate();
+  const [friends, setFriends] = useState<User[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    const loadMutualFriends = async () => {
+      if (!currentUser) {
+        setFriends([]);
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      try {
+        const allUsers = await getUsers();
+        if (!active) return;
+        const freshSelf = allUsers.find((u) => u.id === currentUser.id) || currentUser;
+        const mutuals = allUsers.filter(
+          (u) => u.id !== freshSelf.id && isFriend(freshSelf, u)
+        );
+        setFriends(mutuals);
+      } catch (err) {
+        console.error('Failed to load friends:', err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void loadMutualFriends();
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.id, currentUser?.following?.length]);
+
+  const filteredFriends = friends.filter((f) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      f.username.toLowerCase().includes(q) ||
+      f.handle.toLowerCase().includes(q) ||
+      (f.bio || '').toLowerCase().includes(q)
+    );
+  });
+
+  if (!currentUser) {
+    return (
+      <div className="h-full w-full flex flex-col items-center justify-center p-8 text-center bg-zinc-50 dark:bg-zinc-950">
+        <div className="w-16 h-16 rounded-2xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-500 mb-4">
+          <UserCheck size={30} />
+        </div>
+        <h1 className="text-2xl font-black mb-2">Mutual Friends</h1>
+        <p className="text-sm text-zinc-500 max-w-xs mb-5">
+          Log in to view everyone you follow who follows you back.
+        </p>
+        <button
+          type="button"
+          onClick={() => setShowAuthModal(true)}
+          className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold text-sm cursor-pointer"
         >
-          <svg className="w-8 h-8 transition-transform group-hover:-translate-y-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 15l7-7 7 7" />
-          </svg>
+          Log in
         </button>
-        <button 
-          onClick={scrollDown}
-          className="p-4 bg-white/10 dark:bg-zinc-800/80 hover:bg-pink-600 text-white rounded-full transition-all drop-shadow-2xl backdrop-blur-md border border-white/20 hover:scale-110 active:scale-95 group"
-          title="Scroll Down"
-        >
-          <svg className="w-8 h-8 transition-transform group-hover:translate-y-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M19 9l-7 7-7-7" />
-          </svg>
-        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-full w-full overflow-y-auto bg-zinc-50 dark:bg-zinc-950 p-4 sm:p-8 pb-24">
+      <div className="max-w-4xl mx-auto space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight flex items-center gap-2.5">
+              <UserCheck size={26} className="text-purple-500" />
+              <span>Friends</span>
+              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-500 border border-purple-500/30">
+                {friends.length}
+              </span>
+            </h1>
+            <p className="text-xs sm:text-sm text-zinc-500 mt-1">
+              People you follow who also follow you back.
+            </p>
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search friends..."
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm outline-none focus:border-purple-500"
+            />
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="py-16 flex justify-center">
+            <Loader2 size={28} className="animate-spin text-purple-500" />
+          </div>
+        ) : filteredFriends.length === 0 ? (
+          <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/70 p-10 text-center space-y-3">
+            <Users size={36} className="mx-auto text-zinc-400" />
+            <h2 className="text-lg font-bold">
+              {friends.length === 0 ? 'No Mutual Friends Yet' : 'No Matching Friends'}
+            </h2>
+            <p className="text-sm text-zinc-500 max-w-md mx-auto">
+              {friends.length === 0
+                ? 'Follow people you know on Explore—when they follow you back, they show up right here!'
+                : 'Try searching a different name or handle.'}
+            </p>
+            {friends.length === 0 && (
+              <button
+                type="button"
+                onClick={() => navigate('/explore')}
+                className="mt-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold text-xs inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Compass size={15} />
+                <span>Find People on Explore</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {filteredFriends.map((friend) => {
+              const online = isUserOnline(friend) && friend.showActivityStatus !== false && !friend.isGhostMode;
+              return (
+                <div
+                  key={friend.id}
+                  className="p-4 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 flex items-center gap-3.5 shadow-sm hover:border-purple-500/40 transition-colors"
+                >
+                  <Link to={`/profile/${friend.handle}`} className="relative shrink-0">
+                    <img
+                      src={friend.avatarUrl || undefined}
+                      alt={friend.username}
+                      className="w-14 h-14 rounded-2xl object-cover bg-zinc-200 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700"
+                    />
+                    {online && (
+                      <span
+                        className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white dark:border-zinc-900"
+                        title="Online now"
+                      />
+                    )}
+                  </Link>
+                  <div className="flex-1 min-w-0">
+                    <Link
+                      to={`/profile/${friend.handle}`}
+                      className="font-bold text-sm truncate flex items-center gap-1 hover:text-purple-500 transition-colors"
+                    >
+                      <span className="truncate">{friend.username}</span>
+                      {friend.isVerified && <HolographicBadge />}
+                      {friend.isCentralPro && <CentralProBadge />}
+                    </Link>
+                    <p className="text-xs text-zinc-500 truncate">@{friend.handle}</p>
+                    <p className="text-[11px] text-zinc-400 truncate mt-0.5">
+                      {friend.bio || 'Mutual friend on GalaxyTok'}
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/messages/${friend.handle}`)}
+                      className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-pink-600 text-white text-xs font-bold hover:opacity-95 transition-opacity cursor-pointer"
+                    >
+                      Message
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/profile/${friend.handle}`)}
+                      className="px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      Profile
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

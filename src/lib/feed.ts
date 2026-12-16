@@ -13,8 +13,13 @@ export function normalizeYoutubeShorts<T extends {
   id?: { videoId?: string };
   snippet?: { title?: string; channelTitle?: string; channelId?: string };
   status?: { embeddable?: boolean };
-}>(items: T[] = [], seenIds: Set<string> = new Set()): Array<T & { youtubeId: string }> {
+}>(
+  items: T[] = [],
+  seenIds: Set<string> = new Set(),
+  options: { allowMusic?: boolean } = {}
+): Array<T & { youtubeId: string }> {
   const deduped = new Set<string>();
+  const allowMusic = Boolean(options.allowMusic);
 
   return items
     .filter((item) => {
@@ -28,6 +33,7 @@ export function normalizeYoutubeShorts<T extends {
       }
 
       const title = item?.snippet?.title?.trim() ?? '';
+      const channelTitle = item?.snippet?.channelTitle?.trim() ?? '';
       if (!title || /private video|deleted video|unavailable|removed/i.test(title)) {
         return false;
       }
@@ -35,6 +41,16 @@ export function normalizeYoutubeShorts<T extends {
       // Filter out outdated years or generic cringe/boring compilations
       if (/\b(2020|2021|2022|old trend|try not to laugh challenge 2020)\b/i.test(title)) {
         return false;
+      }
+
+      // Filter out entire music songs / official music videos unless user explicitly opted into Music
+      if (!allowMusic) {
+        if (
+          /\b(official\s+(music\s+)?video|official\s+audio|official\s+lyric|lyric\s+video|lyrics|full\s+song|music\s+video|karaoke|album\s+version|ft\.|feat\.)\b/i.test(title) ||
+          /(vevo$|-\s*topic$)/i.test(channelTitle)
+        ) {
+          return false;
+        }
       }
 
       deduped.add(videoId);

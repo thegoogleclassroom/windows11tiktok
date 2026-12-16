@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Home, Compass, PlusSquare, MessageSquare, User, Moon, Sun, LogIn, ShieldAlert, X, Bell, BellOff, Gamepad2, ShieldCheck, Shield, Volume2, ExternalLink, Camera, Info, Rocket, Sparkles, Check, Copy, Flame, AlertTriangle, Search, Users, UserCheck, Tv, Disc, Zap, RefreshCw, Sliders, Paperclip, MessageCircle, Lock, Eye, EyeOff, Command, BookOpen, Menu, Plus, LayoutGrid, CornerDownLeft } from 'lucide-react';
+import { Home, Compass, PlusSquare, MessageSquare, User, Moon, Sun, LogIn, ShieldAlert, X, Bell, BellOff, Gamepad2, ShieldCheck, Shield, Volume2, ExternalLink, Camera, Info, Rocket, Sparkles, Check, Copy, Flame, AlertTriangle, Search, Users, UserCheck, Tv, Disc, Zap, RefreshCw, Sliders, Paperclip, MessageCircle, Lock, Eye, EyeOff, Command, BookOpen, Menu, Plus, LayoutGrid, CornerDownLeft, Smartphone, Monitor, Film, Play } from 'lucide-react';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { useAppStore } from '../store';
 import { AuthModal } from './AuthModal';
@@ -295,6 +295,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
     const getRouteLabel = (path: string) => {
       if (path === '/') return 'For You Feed';
+      if (path.startsWith('/friends')) return 'Friends';
+      if (path.startsWith('/teacher-tools')) return 'Teacher Bypass/Tools';
       if (path.startsWith('/explore')) return 'Explore';
       if (path.startsWith('/live')) return 'Live';
       if (path.startsWith('/messages')) return 'Messages';
@@ -737,7 +739,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const navItems: { icon: any; label: string; path: string; badge?: string }[] = [
     { icon: Home, label: 'For You', path: '/' },
     { icon: Users, label: 'Following', path: '/?feed=following' },
-    { icon: UserCheck, label: 'Friends', path: '/?feed=friends' },
+    { icon: UserCheck, label: 'Friends', path: '/friends' },
     { icon: Compass, label: 'Explore', path: '/explore' },
     { icon: MessageSquare, label: 'Messages', path: '/messages' },
     { icon: User, label: 'Profile', path: currentUser ? `/profile/${currentUser.handle}` : '#' },
@@ -747,6 +749,39 @@ export function Layout({ children }: { children: React.ReactNode }) {
   if (currentUser?.role === 'staff' || currentUser?.role === 'owner') {
     navItems.push({ icon: ShieldAlert, label: 'Moderation', path: '/admin' });
   }
+
+  const isSidebarItemActive = (itemPath: string) => {
+    const params = new URLSearchParams(location.search);
+    const activeFeed = params.get('feed');
+    if (itemPath === '/') {
+      return location.pathname === '/' && activeFeed !== 'following' && activeFeed !== 'friends';
+    }
+    if (itemPath === '/?feed=following') {
+      return location.pathname === '/' && activeFeed === 'following';
+    }
+    if (itemPath === '/friends') {
+      return location.pathname === '/friends' || (location.pathname === '/' && activeFeed === 'friends');
+    }
+    return location.pathname === itemPath;
+  };
+
+  useEffect(() => {
+    const onOpenShield = () => setShowSecurityShieldModal(true);
+    const onTriggerLeak = () => triggerTeacherLeakRef.current('Teacher Bypass/Tools Live Preview');
+    const onActivateBoss = () => {
+      setShowCommandSearch(false);
+      setShowSecurityShieldModal(false);
+      setPanicMode(true);
+    };
+    window.addEventListener('galaxytok:open-security-shield', onOpenShield);
+    window.addEventListener('galaxytok:trigger-teacher-leak', onTriggerLeak);
+    window.addEventListener('galaxytok:activate-boss-key', onActivateBoss);
+    return () => {
+      window.removeEventListener('galaxytok:open-security-shield', onOpenShield);
+      window.removeEventListener('galaxytok:trigger-teacher-leak', onTriggerLeak);
+      window.removeEventListener('galaxytok:activate-boss-key', onActivateBoss);
+    };
+  }, [setPanicMode]);
 
   const handleNavClick = (e: React.MouseEvent, path: string) => {
     if (path === '#' || (['/messages', '/upload'].includes(path) && !currentUser)) {
@@ -1628,7 +1663,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             {/* Primary Navigation (TikTok Style) */}
             <nav className="space-y-1 pb-3 border-b border-zinc-200/80 dark:border-zinc-800/80">
               {navItems.map((item) => {
-                const isActive = location.pathname === item.path;
+                const isActive = isSidebarItemActive(item.path);
                 const isMessages = item.label === 'Messages';
                 return (
                   <Link 
@@ -1655,6 +1690,38 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 );
               })}
             </nav>
+
+            {/* Teacher Bypass/Tools Category */}
+            <div className="py-3 border-b border-zinc-200/80 dark:border-zinc-800/80">
+              <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider px-3 mb-1.5">
+                Teacher Bypass/Tools
+              </p>
+              <Link
+                to="/teacher-tools"
+                className={`wiggy-btn flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all relative group ${
+                  location.pathname === '/teacher-tools'
+                    ? 'text-purple-600 dark:text-purple-300 font-black bg-gradient-to-r from-purple-500/15 via-fuchsia-500/10 to-transparent'
+                    : 'hover:bg-zinc-100 dark:hover:bg-zinc-900/80 font-bold text-zinc-700 dark:text-zinc-300'
+                }`}
+              >
+                <ShieldCheck
+                  className={`transition-all shrink-0 ${
+                    location.pathname === '/teacher-tools'
+                      ? 'text-purple-600 dark:text-purple-400 scale-105'
+                      : 'text-red-500 group-hover:scale-105'
+                  }`}
+                  size={20}
+                  strokeWidth={location.pathname === '/teacher-tools' ? 2.5 : 2}
+                />
+                <span className="text-sm tracking-tight truncate">Teacher Bypass/Tools</span>
+                <span className="ml-auto shrink-0 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black uppercase tracking-wider">
+                  BETA
+                </span>
+                {location.pathname === '/teacher-tools' && (
+                  <motion.div layoutId="nav-active" className="absolute left-0 w-1.5 h-6 bg-gradient-to-b from-purple-500 via-fuchsia-500 to-cyan-400 rounded-r-full" />
+                )}
+              </Link>
+            </div>
 
             {/* Suggested Creators Section (Classic TikTok Sidebar) */}
             {suggestedUsers.length > 0 && (
@@ -3911,7 +3978,10 @@ function CommandSearchModal({
 
   const entries: CommandEntry[] = React.useMemo(() => {
     const navEntries: CommandEntry[] = [
-      { id: 'nav-home', label: 'For You Feed', subtitle: 'Watch trending short videos', section: 'Navigation', run: () => navigate('/') },
+      { id: 'nav-home', label: 'For You Feed', subtitle: 'Watch trending short videos & life hacks', section: 'Navigation', run: () => navigate('/') },
+      { id: 'nav-following', label: 'Following Feed', subtitle: 'Videos only from people you follow', section: 'Navigation', run: () => navigate('/?feed=following') },
+      { id: 'nav-friends', label: 'Friends', subtitle: 'People you follow who follow you back', section: 'Navigation', run: () => navigate('/friends') },
+      { id: 'nav-teacher-tools', label: 'Teacher Bypass/Tools (BETA)', subtitle: 'Boss Key, Auto Teacher Leak Shield, Shake Shield & Stealth Showcase', section: 'Navigation', run: () => navigate('/teacher-tools') },
       { id: 'nav-explore', label: 'Explore', subtitle: 'Discover creators and channels', section: 'Navigation', run: () => navigate('/explore') },
       { id: 'nav-games', label: 'The Playground (Games & Apps)', subtitle: 'Browse 70+ instant games and apps', section: 'Navigation', run: () => navigate('/games-apps') },
       { id: 'nav-movies', label: 'Galaxy Movies', subtitle: 'Stream movies & TV shows', section: 'Navigation', run: () => navigate('/games-apps?play=cinema') },
@@ -4605,3 +4675,562 @@ function BossKeyClassroomCover({
     </div>
   );
 }
+
+function TeacherLeakAnimatedPreview() {
+  return (
+    <div className="relative h-44 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 p-3 flex items-center justify-center select-none">
+      {/* Simulated GalaxyTok feed underneath */}
+      <div className="w-full h-full rounded-xl bg-gradient-to-br from-purple-950/60 via-zinc-900 to-zinc-950 border border-white/5 p-3 flex flex-col justify-between">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] font-bold text-zinc-400">GalaxyTok · Watching</span>
+          <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-400">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Scanning
+          </span>
+        </div>
+        <div className="h-14 rounded-lg bg-white/5 border border-white/5 flex items-center px-3 gap-2">
+          <Play size={14} className="text-purple-400" />
+          <div className="space-y-1 flex-1">
+            <div className="h-2 w-24 rounded bg-white/15" />
+            <div className="h-1.5 w-16 rounded bg-white/10" />
+          </div>
+        </div>
+      </div>
+
+      {/* Step 1: Small black "Teacher Leak" box */}
+      <motion.div
+        animate={{
+          opacity: [0, 0, 1, 1, 0, 0, 0],
+          scale: [0.6, 0.6, 1, 1, 0.85, 0.6, 0.6],
+        }}
+        transition={{ duration: 6, repeat: Infinity, times: [0, 0.15, 0.22, 0.35, 0.4, 0.9, 1] }}
+        className="absolute px-3 py-1.5 rounded-lg bg-black border border-white/25 text-white text-[11px] font-black uppercase tracking-wider shadow-2xl"
+      >
+        Teacher Leak
+      </motion.div>
+
+      {/* Step 2: Zooms into Full-screen Red "Teacher Screen Leak" + Grey subtext */}
+      <motion.div
+        animate={{
+          opacity: [0, 0, 0, 1, 1, 0, 0],
+          scale: [0.25, 0.25, 0.25, 1, 1, 1.05, 0.25],
+        }}
+        transition={{ duration: 6, repeat: Infinity, times: [0, 0.33, 0.37, 0.45, 0.68, 0.74, 1] }}
+        className="absolute inset-0 bg-black flex flex-col items-center justify-center p-3 text-center"
+      >
+        <p className="text-red-600 font-black text-lg tracking-tight uppercase">Teacher Screen Leak</p>
+        <p className="text-zinc-400 text-[10px] font-medium mt-1">Taking you to an Educational Site Quickly!!</p>
+      </motion.div>
+
+      {/* Step 3: Classroom Cover Ready */}
+      <motion.div
+        animate={{
+          opacity: [0, 0, 0, 0, 1, 1, 0],
+        }}
+        transition={{ duration: 6, repeat: Infinity, times: [0, 0.68, 0.72, 0.74, 0.78, 0.94, 1] }}
+        className="absolute inset-0 bg-[#f8f9fa] text-[#3c4043] flex flex-col justify-between p-3"
+      >
+        <div className="flex items-center justify-between border-b border-zinc-200 pb-1.5">
+          <span className="text-[11px] font-bold text-[#137333]">Google Classroom</span>
+          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold">Muted</span>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5 flex-1 py-2">
+          <div className="rounded bg-[#1967d2] p-1.5 text-white text-[9px] font-bold">AP CS A</div>
+          <div className="rounded bg-[#137333] p-1.5 text-white text-[9px] font-bold">World History</div>
+        </div>
+        <div className="mx-auto px-2.5 py-1 rounded-md bg-[#1967d2] text-white text-[9px] font-bold">
+          Return to GalaxyTok
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+function BossKeyAnimatedPreview() {
+  return (
+    <div className="relative h-44 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 p-3 flex flex-col justify-between select-none">
+      {/* Key press indicator */}
+      <div className="flex items-center justify-between z-10">
+        <span className="text-[10px] font-bold text-zinc-400">Instant Switch</span>
+        <motion.div
+          animate={{ scale: [1, 0.86, 1, 1, 0.86, 1] }}
+          transition={{ duration: 4.5, repeat: Infinity, times: [0, 0.25, 0.35, 0.7, 0.8, 0.9] }}
+          className="px-2 py-0.5 rounded-md bg-zinc-800 border border-zinc-600 text-[10px] font-mono font-bold text-white shadow"
+        >
+          ` / Tab
+        </motion.div>
+      </div>
+
+      <div className="relative flex-1 mt-2 rounded-xl overflow-hidden border border-white/10">
+        {/* GalaxyTok Feed */}
+        <div className="absolute inset-0 bg-gradient-to-br from-fuchsia-950/60 to-zinc-900 p-2.5 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-black text-white">GalaxyTok Feed</p>
+            <p className="text-[9px] text-zinc-400">Audio Playing</p>
+          </div>
+          <Volume2 size={16} className="text-pink-400" />
+        </div>
+
+        {/* Classroom Screen sliding over */}
+        <motion.div
+          animate={{ y: ['100%', '100%', '0%', '0%', '100%'] }}
+          transition={{ duration: 4.5, repeat: Infinity, times: [0, 0.24, 0.38, 0.78, 0.92] }}
+          className="absolute inset-0 bg-white text-zinc-800 p-2.5 flex flex-col justify-between"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-bold text-[#1967d2]">Classroom · Home</span>
+            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-600">Sound Off</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            <div className="h-9 rounded bg-[#1967d2]" />
+            <div className="h-9 rounded bg-[#137333]" />
+            <div className="h-9 rounded bg-[#e37400]" />
+          </div>
+        </motion.div>
+      </div>
+    </div>
+  );
+}
+
+function ShakeShieldAnimatedPreview() {
+  return (
+    <div className="relative h-44 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 p-3 flex items-center justify-center select-none">
+      <motion.div
+        animate={{
+          rotate: [0, -14, 14, -12, 12, 0, 0],
+          x: [0, -6, 6, -5, 5, 0, 0],
+        }}
+        transition={{ duration: 3.6, repeat: Infinity, times: [0, 0.12, 0.24, 0.36, 0.48, 0.6, 1] }}
+        className="w-20 h-32 rounded-2xl border-2 border-zinc-600 bg-zinc-900 p-2 flex flex-col justify-between shadow-xl relative"
+      >
+        <div className="w-6 h-1 rounded-full bg-zinc-700 mx-auto" />
+        <motion.div
+          animate={{
+            backgroundColor: ['#3b0764', '#3b0764', '#065f46', '#065f46', '#3b0764'],
+          }}
+          transition={{ duration: 3.6, repeat: Infinity, times: [0, 0.45, 0.55, 0.88, 1] }}
+          className="flex-1 my-1.5 rounded-lg flex flex-col items-center justify-center text-center p-1"
+        >
+          <Smartphone size={16} className="text-white mb-1" />
+          <span className="text-[8px] font-black uppercase text-white/90 leading-tight">
+            Shake Mobile
+          </span>
+        </motion.div>
+        <div className="w-4 h-4 rounded-full border border-zinc-700 mx-auto" />
+      </motion.div>
+
+      <motion.div
+        animate={{ opacity: [0, 0, 1, 1, 0], scale: [0.85, 0.85, 1, 1, 0.9] }}
+        transition={{ duration: 3.6, repeat: Infinity, times: [0, 0.45, 0.58, 0.88, 1] }}
+        className="ml-4 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold"
+      >
+        Classroom Locked!
+      </motion.div>
+    </div>
+  );
+}
+
+function PrivacyBlurAnimatedPreview() {
+  return (
+    <div className="relative h-44 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 p-3 flex flex-col justify-between select-none">
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] font-bold text-zinc-400">Private DM Shield</span>
+        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-cyan-300 border border-zinc-700">Alt + B</span>
+      </div>
+
+      <div className="space-y-2 my-auto">
+        <motion.div
+          animate={{ filter: ['blur(0px)', 'blur(5px)', 'blur(0px)', 'blur(5px)', 'blur(0px)'] }}
+          transition={{ duration: 5, repeat: Infinity, times: [0, 0.25, 0.5, 0.8, 1] }}
+          className="w-4/5 rounded-xl bg-purple-600/30 border border-purple-500/30 px-2.5 py-1.5 text-[10px] text-white font-medium"
+        >
+          Hey check this link out 👀
+        </motion.div>
+        <motion.div
+          animate={{ filter: ['blur(0px)', 'blur(5px)', 'blur(5px)', 'blur(5px)', 'blur(0px)'] }}
+          transition={{ duration: 5, repeat: Infinity, times: [0, 0.25, 0.5, 0.8, 1] }}
+          className="ml-auto w-3/4 rounded-xl bg-zinc-800 border border-zinc-700 px-2.5 py-1.5 text-[10px] text-zinc-200 font-medium"
+        >
+          Private media + replies hidden
+        </motion.div>
+      </div>
+
+      <motion.div
+        animate={{
+          x: [120, 120, 42, 42, 120],
+          y: [0, 0, -48, -48, 0],
+        }}
+        transition={{ duration: 5, repeat: Infinity, times: [0, 0.2, 0.45, 0.72, 1] }}
+        className="self-start text-[9px] font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full"
+      >
+        Hover reveals 1 message
+      </motion.div>
+    </div>
+  );
+}
+
+function TabCloakerAnimatedPreview() {
+  const tabs = ['Home - Classroom', 'Untitled document - Google Docs', 'Dashboard - Canvas'];
+  const [idx, setIdx] = useState(0);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setIdx((prev) => (prev + 1) % tabs.length);
+    }, 1800);
+    return () => clearInterval(id);
+  }, []);
+
+  return (
+    <div className="relative h-44 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 p-3 flex flex-col justify-center gap-3 select-none">
+      <div className="rounded-xl bg-zinc-900 border border-zinc-700 overflow-hidden shadow-lg">
+        <div className="bg-zinc-800 px-2.5 pt-2 flex items-center gap-1.5">
+          <div className="px-3 py-1.5 rounded-t-lg bg-zinc-900 text-white text-[10px] font-semibold flex items-center gap-2 border-t border-x border-zinc-700 min-w-0 max-w-full">
+            <BookOpen size={11} className="text-emerald-400 shrink-0" />
+            <motion.span
+              key={tabs[idx]}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="truncate"
+            >
+              {tabs[idx]}
+            </motion.span>
+          </div>
+          <div className="px-2 py-1 text-[9px] text-zinc-500">New Tab</div>
+        </div>
+        <div className="px-3 py-2 flex items-center gap-2 text-[10px] text-zinc-400">
+          <Lock size={11} className="text-emerald-400" />
+          <span className="truncate font-mono">classroom.google.com/u/0/h</span>
+        </div>
+      </div>
+      <p className="text-[10px] text-center text-zinc-400 font-medium">
+        Browser tab title &amp; icon disguise automatically
+      </p>
+    </div>
+  );
+}
+
+function Windows11AnimatedPreview() {
+  return (
+    <div className="relative h-44 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 p-3 flex flex-col justify-between select-none">
+      <div className="relative flex-1 rounded-xl overflow-hidden border border-sky-500/30 bg-gradient-to-br from-sky-900 via-blue-950 to-slate-950 p-2.5 flex flex-col justify-between">
+        {/* Top-left staff 3-line icon */}
+        <div className="flex items-center justify-between">
+          <motion.div
+            animate={{ scale: [1, 1.18, 1] }}
+            transition={{ duration: 2.2, repeat: Infinity }}
+            className="w-6 h-6 rounded-md bg-black/50 border border-white/25 flex items-center justify-center text-white"
+            title="Staff-only return toggle"
+          >
+            <Menu size={12} />
+          </motion.div>
+          <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30">
+            Staff PIN Protected
+          </span>
+        </div>
+
+        {/* Floating Windows 11 Start Grid */}
+        <motion.div
+          animate={{ y: [6, 0, 6], opacity: [0.85, 1, 0.85] }}
+          transition={{ duration: 3, repeat: Infinity }}
+          className="mx-auto w-28 rounded-lg bg-slate-900/90 border border-white/15 p-2 grid grid-cols-4 gap-1 shadow-xl"
+        >
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="h-3 rounded-sm bg-sky-400/60" />
+          ))}
+        </motion.div>
+
+        {/* Taskbar */}
+        <div className="h-4 rounded bg-black/60 border border-white/10 flex items-center justify-center gap-1.5">
+          <div className="w-2.5 h-2.5 rounded-[2px] bg-sky-400" />
+          <div className="w-8 h-1.5 rounded-full bg-white/30" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function TeacherBypassToolsPage() {
+  const { privacyBlurLocked, togglePrivacyBlurLocked, panicKeyMode } = useAppStore();
+
+  const triggerEvent = (eventName: string) => {
+    window.dispatchEvent(new CustomEvent(eventName));
+  };
+
+  return (
+    <div className="w-full h-full overflow-y-auto px-4 sm:px-8 py-6 pb-28 md:pb-12">
+      <div className="max-w-5xl mx-auto space-y-6">
+        {/* Header */}
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5 mb-2">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-red-600 via-purple-600 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-red-600/25">
+                <ShieldCheck size={22} />
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-zinc-900 dark:text-white">
+                Teacher Bypass/Tools
+              </h1>
+              <span className="px-2.5 py-0.5 rounded-md bg-red-600 text-white text-xs font-black uppercase tracking-wider shadow-sm">
+                BETA
+              </span>
+            </div>
+            <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-2xl">
+              Explore every GalaxyTok classroom stealth tool, learn exactly what each protection does, test it live, and preview animated UI demonstrations.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => triggerEvent('galaxytok:open-security-shield')}
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:brightness-110 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-purple-600/25 cursor-pointer flex items-center gap-2 shrink-0"
+          >
+            <Sliders size={15} />
+            <span>Open Security Settings</span>
+          </button>
+        </div>
+
+        {/* Required Red BETA Warning */}
+        <div className="rounded-2xl border-2 border-red-500/70 bg-red-500/10 p-4 flex items-start gap-3.5 shadow-sm">
+          <div className="px-2.5 py-1 rounded-lg bg-red-600 text-white text-xs font-black uppercase tracking-wider shrink-0 mt-0.5">
+            BETA
+          </div>
+          <div className="space-y-1">
+            <p className="text-sm sm:text-base font-black text-red-600 dark:text-red-400">
+              This feature is still work in progress, and might detect you as an teacher or other students.
+            </p>
+            <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+              Automatic detection signals are actively being tuned. False triggers can happen when movement, lighting, or browser windows shift suddenly—use manual Boss Key shortcuts whenever you want zero false alarms.
+            </p>
+          </div>
+        </div>
+
+        {/* Camera Disclaimer + Animated Video Notice */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 flex items-start gap-3">
+            <Camera size={20} className="text-amber-500 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="text-xs font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                Camera Disclaimer
+              </p>
+              <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                Optional Camera Approach Motion Guard is <strong>OFF by default</strong> and only runs locally in your browser if you turn it on and grant camera access. No images or video are ever recorded, stored, or uploaded. Because it checks rough pixel motion changes, it may falsely trigger on you, other students walking behind you, or sudden lighting changes.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-cyan-500/40 bg-cyan-500/10 p-4 flex items-start gap-3">
+            <Film size={20} className="text-cyan-500 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="text-xs font-black uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
+                Animated UI Preview Notice
+              </p>
+              <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                Please note: the animated UI previews below are <strong>not 100% accurate</strong> to exact live timings or every screen element—they are custom showcase animations and <strong>will be replaced with an actual video soon</strong>.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Showcase Feature Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {/* 1. Auto Teacher Leak Detector */}
+          <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-4 shadow-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-red-500/15 text-red-500 flex items-center justify-center shrink-0">
+                  <AlertTriangle size={18} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-black text-zinc-900 dark:text-white">Auto Teacher Leak Detector</h2>
+                    <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black uppercase">BETA</span>
+                  </div>
+                  <p className="text-[11px] font-mono text-zinc-500">Shortcut: Shift + ~</p>
+                </div>
+              </div>
+            </div>
+
+            <TeacherLeakAnimatedPreview />
+
+            <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+              Runs in the background checking for classroom monitoring overlays, split-screen lock events, and optional camera motion. When triggered, a black <strong>&ldquo;Teacher Leak&rdquo;</strong> box zooms full-screen into bold red <strong>&ldquo;Teacher Screen Leak&rdquo;</strong> + <em>&ldquo;Taking you to an Educational Site Quickly!!&rdquo;</em>, mutes sound, opens Google Classroom after 2 seconds, and leaves the fake Classroom return screen ready.
+            </p>
+
+            <div className="mt-auto flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => triggerEvent('galaxytok:trigger-teacher-leak')}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-black transition-colors cursor-pointer"
+              >
+                Test Teacher Leak Shield
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerEvent('galaxytok:open-security-shield')}
+                className="py-2.5 px-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-bold transition-colors cursor-pointer"
+              >
+                Configure
+              </button>
+            </div>
+          </div>
+
+          {/* 2. Boss Key */}
+          <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-4 shadow-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+                  <BookOpen size={18} />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-zinc-900 dark:text-white">Boss Key (Instant Classroom Cover)</h2>
+                  <p className="text-[11px] font-mono text-zinc-500">
+                    Shortcut: {panicKeyMode === 'both' ? '` or Tab' : panicKeyMode === 'backquote' ? '`' : 'Tab'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <BossKeyAnimatedPreview />
+
+            <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+              Instantly hides GalaxyTok under a realistic Google Classroom dashboard, pauses active videos or games, and mutes every tab sound with one keypress. Press the shortcut again or click <strong>Return to GalaxyTok &amp; Re-enable Sound</strong> when clear.
+            </p>
+
+            <div className="mt-auto flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => triggerEvent('galaxytok:activate-boss-key')}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition-colors cursor-pointer"
+              >
+                Activate Boss Key Cover
+              </button>
+            </div>
+          </div>
+
+          {/* 3. Device Shake Shield */}
+          <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-4 shadow-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
+                  <Smartphone size={18} />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-zinc-900 dark:text-white">Device Shake Shield (Mobile Only)</h2>
+                  <p className="text-[11px] font-mono text-zinc-500">Trigger: Physical Device Shake</p>
+                </div>
+              </div>
+            </div>
+
+            <ShakeShieldAnimatedPreview />
+
+            <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+              Built exclusively for phones and tablets using motion sensors—shaking your physical device quickly (not a mouse cursor) immediately mutes audio and swaps to the Google Classroom cover.
+            </p>
+
+            <div className="mt-auto flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => triggerEvent('galaxytok:open-security-shield')}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-zinc-900 dark:bg-zinc-800 hover:bg-zinc-800 dark:hover:bg-zinc-700 text-white text-xs font-black transition-colors cursor-pointer"
+              >
+                Manage Shake Shield
+              </button>
+            </div>
+          </div>
+
+          {/* 4. Private Chat & Media Blur */}
+          <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-4 shadow-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-purple-500/15 text-purple-500 flex items-center justify-center shrink-0">
+                  <EyeOff size={18} />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-zinc-900 dark:text-white">Private Chat &amp; Media Blur</h2>
+                  <p className="text-[11px] font-mono text-zinc-500">Shortcut: Alt + B · Auto Cursor-Leave</p>
+                </div>
+              </div>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${privacyBlurLocked ? 'bg-purple-600 text-white' : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500'}`}>
+                {privacyBlurLocked ? 'Locked Blur' : 'Auto'}
+              </span>
+            </div>
+
+            <PrivacyBlurAnimatedPreview />
+
+            <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+              Blurs Direct Message conversations, chat media attachments, and call previews whenever you lock it or move your pointer off the page. Hover over any single blurred bubble or photo to read just that item without exposing the rest.
+            </p>
+
+            <div className="mt-auto flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                onClick={togglePrivacyBlurLocked}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-black transition-colors cursor-pointer"
+              >
+                {privacyBlurLocked ? 'Unlock Privacy Blur (Alt + B)' : 'Lock Privacy Blur Now (Alt + B)'}
+              </button>
+            </div>
+          </div>
+
+          {/* 5. Tab Title & Icon Stealth Cloaker */}
+          <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-4 shadow-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-cyan-500/15 text-cyan-500 flex items-center justify-center shrink-0">
+                  <Lock size={18} />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-zinc-900 dark:text-white">Tab Title &amp; Icon Stealth Cloaker</h2>
+                  <p className="text-[11px] font-mono text-zinc-500">Preset Tab Disguises</p>
+                </div>
+              </div>
+            </div>
+
+            <TabCloakerAnimatedPreview />
+
+            <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+              Changes your browser tab&apos;s title and favicon icon to look like Google Classroom, Google Docs, Google Drive, Canvas, or Khan Academy so a quick glance at your open tabs never gives away GalaxyTok.
+            </p>
+
+            <div className="mt-auto flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => triggerEvent('galaxytok:open-security-shield')}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-black transition-colors cursor-pointer"
+              >
+                Pick Tab Disguise
+              </button>
+            </div>
+          </div>
+
+          {/* 6. Global Windows 11 Mode */}
+          <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-4 shadow-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-blue-500/15 text-blue-500 flex items-center justify-center shrink-0">
+                  <Monitor size={18} />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-zinc-900 dark:text-white">Global Windows 11 Mode</h2>
+                  <p className="text-[11px] font-mono text-zinc-500">Staff / Owner PIN Controlled</p>
+                </div>
+              </div>
+            </div>
+
+            <Windows11AnimatedPreview />
+
+            <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+              When activated by Staff/Owners with a PIN in the Moderation Panel, GalaxyTok pauses all feeds site-wide for every visitor and renders an interactive Windows 11 desktop instead—while a hidden top-left 3-line icon lets authorized staff switch back anytime.
+            </p>
+
+            <div className="mt-auto flex items-center justify-between pt-1 text-[11px] font-bold text-zinc-500">
+              <span>Managed inside Moderation Panel with PIN</span>
+              <Link to="/admin" className="text-blue-500 hover:underline">
+                Staff Panel →
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
