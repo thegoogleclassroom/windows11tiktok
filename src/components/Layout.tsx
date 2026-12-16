@@ -3767,8 +3767,17 @@ function getLocalUpdateDayKey(): string {
 
 const SITE_UPDATE_HISTORY: { version: string; tag: string; highlights: string[] }[] = [
   {
-    version: 'Update V3.1',
+    version: 'Update V3.2',
     tag: 'Latest',
+    highlights: [
+      'Added 13 new playable games: Gang Beasts, Generic Fighter Maybe, Get Yoked, Kindergarten 2, Kindergarten 3, PEAK, Papers, Please, Pixel Gun Survival, Plague Inc, SCP: Containment Breach, Scary Shawarma Kiosk: the ANOMALY, Sonic 3 Complete, and Speed Stars.',
+      'Moved the New!! badge and yellow spotlight onto the latest 13 game additions.',
+      'Added Teacher Bypass/Tools showcase, working Following & Friends feeds, and default Privacy Blur with always-on DM Blur.',
+    ],
+  },
+  {
+    version: 'Update V3.1',
+    tag: 'Games & Log',
     highlights: [
       "Added 6 new playable games: Flappy Dunk, Flip Master, Minecraft: Story Mode, RE:RUN, Tattletail, and That's Not My Neighbor.",
       'Moved the New!! badge and yellow spotlight onto the latest game additions.',
