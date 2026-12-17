@@ -238,7 +238,7 @@ export function MiniPlayer() {
   const handleReturnToMovies = (e: React.MouseEvent) => {
     e.stopPropagation();
     setMiniPlayerActive(false);
-    navigate('/games-apps?play=cinema');
+    navigate('/apps?play=cinema');
   };
 
   const getDimensions = () => {

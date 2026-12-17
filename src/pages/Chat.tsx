@@ -1439,9 +1439,10 @@ export function Chat() {
                             </div>
                             <button
                               type="button"
-                              onClick={() =>
-                                navigate(`/games-apps?play=${encodeURIComponent(m.gameInvite!.gameId)}`)
-                              }
+                              onClick={() => {
+                                const isAppInvite = APPS.some((a) => a.id === m.gameInvite!.gameId);
+                                navigate(`${isAppInvite ? '/apps' : '/games-apps'}?play=${encodeURIComponent(m.gameInvite!.gameId)}`);
+                              }}
                               className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition-colors ${
                                 isMe
                                   ? 'bg-white text-pink-700 hover:bg-zinc-100'

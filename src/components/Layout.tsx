@@ -300,7 +300,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
       if (path.startsWith('/explore')) return 'Explore';
       if (path.startsWith('/live')) return 'Live';
       if (path.startsWith('/messages')) return 'Messages';
-      if (path.startsWith('/games-apps')) return 'Games & Apps';
+      if (path.startsWith('/games-apps')) return 'Games';
+      if (path.startsWith('/apps')) return 'Apps';
       if (path.startsWith('/dmca')) return 'DMCA Page';
       if (path.startsWith('/admin')) return 'Moderation Panel';
       if (path.startsWith('/upload')) return 'Upload';
@@ -743,7 +744,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { icon: Compass, label: 'Explore', path: '/explore' },
     { icon: MessageSquare, label: 'Messages', path: '/messages' },
     { icon: User, label: 'Profile', path: currentUser ? `/profile/${currentUser.handle}` : '#' },
-    { icon: Gamepad2, label: 'Games & Apps', path: '/games-apps' },
+    { icon: Gamepad2, label: 'Games', path: '/games-apps' },
   ];
 
   if (currentUser?.role === 'staff' || currentUser?.role === 'owner') {
@@ -788,6 +789,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
       e.preventDefault();
       setShowAuthModal(true);
       return;
+    }
+    if ((path === '/apps' || path === '/games-apps') && isGameActive && location.pathname !== path) {
+      setIsGameActive(false);
+      setActiveGameUrl('');
+      setActiveGameTitle(null);
     }
   };
 
@@ -1691,6 +1697,39 @@ export function Layout({ children }: { children: React.ReactNode }) {
               })}
             </nav>
 
+            {/* Apps Category */}
+            <div className="py-3 border-b border-zinc-200/80 dark:border-zinc-800/80">
+              <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider px-3 mb-1.5">
+                Apps
+              </p>
+              <Link
+                to="/apps"
+                onClick={(e) => handleNavClick(e, '/apps')}
+                className={`wiggy-btn flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all relative group ${
+                  location.pathname === '/apps'
+                    ? 'text-purple-600 dark:text-purple-300 font-black bg-gradient-to-r from-purple-500/15 via-fuchsia-500/10 to-transparent'
+                    : 'hover:bg-zinc-100 dark:hover:bg-zinc-900/80 font-bold text-zinc-700 dark:text-zinc-300'
+                }`}
+              >
+                <LayoutGrid
+                  className={`transition-all shrink-0 ${
+                    location.pathname === '/apps'
+                      ? 'text-purple-600 dark:text-purple-400 scale-105'
+                      : 'text-cyan-500 group-hover:scale-105'
+                  }`}
+                  size={20}
+                  strokeWidth={location.pathname === '/apps' ? 2.5 : 2}
+                />
+                <span className="text-sm tracking-tight truncate">Apps</span>
+                <span className="ml-auto shrink-0 px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border border-cyan-500/25 text-[10px] font-black">
+                  {APPS.length}
+                </span>
+                {location.pathname === '/apps' && (
+                  <motion.div layoutId="nav-active" className="absolute left-0 w-1.5 h-6 bg-gradient-to-b from-purple-500 via-fuchsia-500 to-cyan-400 rounded-r-full" />
+                )}
+              </Link>
+            </div>
+
             {/* Teacher Bypass/Tools Category */}
             <div className="py-3 border-b border-zinc-200/80 dark:border-zinc-800/80">
               <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider px-3 mb-1.5">
@@ -2227,7 +2266,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 setMiniPlayerActive(false);
                 setIsGameActive(true);
                 localStorage.setItem('aura_in_music_app', 'true');
-                navigate('/games-apps');
+                navigate('/apps?play=central-music');
               }}
               className="px-2.5 py-1 bg-cyan-500 hover:bg-cyan-400 text-zinc-950 font-black text-[10px] uppercase rounded-lg shrink-0"
             >
@@ -3951,7 +3990,7 @@ type CommandEntry = {
   id: string;
   label: string;
   subtitle: string;
-  section: 'Navigation' | 'Quick Actions' | 'Games & Apps';
+  section: 'Navigation' | 'Quick Actions' | 'Games' | 'Apps';
   icon?: string;
   run: () => void;
 };
@@ -3999,9 +4038,10 @@ function CommandSearchModal({
       { id: 'nav-friends', label: 'Friends', subtitle: 'People you follow who follow you back', section: 'Navigation', run: () => navigate('/friends') },
       { id: 'nav-teacher-tools', label: 'Teacher Bypass/Tools (BETA)', subtitle: 'Boss Key, Auto Teacher Leak Shield, Shake Shield & Stealth Showcase', section: 'Navigation', run: () => navigate('/teacher-tools') },
       { id: 'nav-explore', label: 'Explore', subtitle: 'Discover creators and channels', section: 'Navigation', run: () => navigate('/explore') },
-      { id: 'nav-games', label: 'The Playground (Games & Apps)', subtitle: 'Browse 70+ instant games and apps', section: 'Navigation', run: () => navigate('/games-apps') },
-      { id: 'nav-movies', label: 'Galaxy Movies', subtitle: 'Stream movies & TV shows', section: 'Navigation', run: () => navigate('/games-apps?play=cinema') },
-      { id: 'nav-music', label: 'Galaxy Music', subtitle: 'Listen to tracks & playlists', section: 'Navigation', run: () => navigate('/games-apps?play=central-music') },
+      { id: 'nav-games', label: 'Games (The Playground)', subtitle: 'Browse 70+ instant browser games', section: 'Navigation', run: () => navigate('/games-apps') },
+      { id: 'nav-apps', label: 'Apps Hub', subtitle: 'Galaxy Music, Galaxy Movies, Roblox Studio, Blender & Snapchat', section: 'Navigation', run: () => navigate('/apps') },
+      { id: 'nav-movies', label: 'Galaxy Movies', subtitle: 'Stream movies & TV shows', section: 'Navigation', run: () => navigate('/apps?play=cinema') },
+      { id: 'nav-music', label: 'Galaxy Music', subtitle: 'Listen to tracks & playlists', section: 'Navigation', run: () => navigate('/apps?play=central-music') },
       { id: 'nav-messages', label: 'Messages & Group Chats', subtitle: 'Direct messages, voice & video calls', section: 'Navigation', run: () => navigate('/messages') },
       { id: 'nav-upload', label: 'Upload Studio', subtitle: 'Share a video or 24h story', section: 'Navigation', run: () => navigate('/upload') },
       ...(currentUserHandle
@@ -4018,14 +4058,25 @@ function CommandSearchModal({
       { id: 'act-quality', label: 'Quality Mode (Wiggy Physics)', subtitle: `Currently ${qualityMode === 'low' ? 'Low Quality' : 'High Quality'}`, section: 'Quick Actions', run: onOpenQualityModal },
     ];
 
-    const catalogEntries: CommandEntry[] = [...APPS, ...GAMES].map((item) => ({
+    const appEntries: CommandEntry[] = APPS.map((item) => ({
       id: `play-${item.id}`,
       label: item.title,
       subtitle: `${item.category}${item.creator ? ` · ${item.creator}` : ''}`,
-      section: 'Games & Apps',
+      section: 'Apps',
+      icon: item.icon,
+      run: () => navigate(`/apps?play=${encodeURIComponent(item.id)}`),
+    }));
+
+    const gameEntries: CommandEntry[] = GAMES.map((item) => ({
+      id: `play-${item.id}`,
+      label: item.title,
+      subtitle: `${item.category}${item.creator ? ` · ${item.creator}` : ''}`,
+      section: 'Games',
       icon: item.icon,
       run: () => navigate(`/games-apps?play=${encodeURIComponent(item.id)}`),
     }));
+
+    const catalogEntries: CommandEntry[] = [...appEntries, ...gameEntries];
 
     const q = query.trim().toLowerCase();
     const all = [...navEntries, ...actionEntries, ...catalogEntries];

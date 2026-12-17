@@ -519,3 +519,50 @@ html[data-dm-privacy-blur="true"] .privacy-dm-blur:focus-within {
   filter: blur(0px) brightness(1);
 }
 
+/* ======================================================
+   GAME & APP FULLSCREEN VIEWPORT GUARANTEES
+   ====================================================== */
+#game-player-container:fullscreen,
+#game-player-container:-webkit-full-screen,
+#game-player-container:moz-full-screen {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: #000000 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  inset: 0 !important;
+}
+
+#game-player-container:fullscreen #game-viewport-wrapper,
+#game-player-container:-webkit-full-screen #game-viewport-wrapper,
+#game-player-container:moz-full-screen #game-viewport-wrapper,
+html[data-game-fullscreen="true"] #game-viewport-wrapper {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+  flex: 1 1 100% !important;
+}
+
+#game-player-container:fullscreen #game-iframe,
+#game-player-container:-webkit-full-screen #game-iframe,
+#game-player-container:moz-full-screen #game-iframe,
+html[data-game-fullscreen="true"] #game-iframe {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  display: block !important;
+}
+
+html[data-game-fullscreen="true"] #main-content {
+  filter: none !important;
+  transform: none !important;
+}

@@ -37,6 +37,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Sun,
+  ExternalLink,
 } from 'lucide-react';
 import {
   subscribeToAppSettings,
@@ -134,6 +135,53 @@ function getFallbackCover(item: GameItem): string {
   return `https://i.ytimg.com/vi/${item.youtubeTrailerId}/hqdefault.jpg`;
 }
 
+function getAppAccentClasses(color?: string) {
+  switch (color) {
+    case 'cyan':
+      return {
+        border: 'border-cyan-500/35 hover:border-cyan-400/75',
+        glow: 'from-cyan-500/20 via-sky-500/5 to-transparent',
+        badge: 'bg-cyan-500/15 text-cyan-300 border-cyan-400/30',
+        button: 'bg-cyan-500 hover:bg-cyan-400 text-zinc-950',
+      };
+    case 'pink':
+      return {
+        border: 'border-pink-500/35 hover:border-pink-400/75',
+        glow: 'from-pink-500/20 via-rose-500/5 to-transparent',
+        badge: 'bg-pink-500/15 text-pink-300 border-pink-400/30',
+        button: 'bg-pink-500 hover:bg-pink-400 text-white',
+      };
+    case 'yellow':
+      return {
+        border: 'border-amber-400/40 hover:border-amber-300/80',
+        glow: 'from-amber-400/20 via-yellow-500/5 to-transparent',
+        badge: 'bg-amber-400/15 text-amber-300 border-amber-400/30',
+        button: 'bg-amber-400 hover:bg-amber-300 text-zinc-950',
+      };
+    case 'orange':
+      return {
+        border: 'border-orange-500/40 hover:border-orange-400/80',
+        glow: 'from-orange-500/22 via-amber-500/5 to-transparent',
+        badge: 'bg-orange-500/15 text-orange-300 border-orange-400/30',
+        button: 'bg-orange-500 hover:bg-orange-400 text-white',
+      };
+    case 'blue':
+      return {
+        border: 'border-sky-500/40 hover:border-sky-400/80',
+        glow: 'from-sky-500/22 via-blue-600/5 to-transparent',
+        badge: 'bg-sky-500/15 text-sky-300 border-sky-400/30',
+        button: 'bg-sky-500 hover:bg-sky-400 text-zinc-950',
+      };
+    default:
+      return {
+        border: 'border-indigo-500/35 hover:border-indigo-400/75',
+        glow: 'from-indigo-500/20 via-purple-500/5 to-transparent',
+        badge: 'bg-indigo-500/15 text-indigo-300 border-indigo-400/30',
+        button: 'bg-indigo-500 hover:bg-indigo-400 text-white',
+      };
+  }
+}
+
 function getGuestVoterKey(): string {
   try {
     const existing = localStorage.getItem('ct_guest_game_voter');
@@ -204,7 +252,11 @@ function applyVolumeToIframe(iframe: HTMLIFrameElement | null, volume: number, m
   }
 }
 
-export function GamesApps() {
+export function AppsPage() {
+  return <GamesApps initialMode="apps" />;
+}
+
+export function GamesApps({ initialMode = 'games' }: { initialMode?: 'games' | 'apps' }) {
   const navigate = useNavigate();
   const location = useLocation();
   const {
@@ -228,6 +280,7 @@ export function GamesApps() {
   } = useAppStore();
 
   const isLowQuality = qualityMode === 'low';
+  const isAppsMode = initialMode === 'apps';
 
   const [isCrashed, setIsCrashed] = useState(false);
   const [crashGraceSeconds, setCrashGraceSeconds] = useState<number | null>(null);
@@ -235,13 +288,12 @@ export function GamesApps() {
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
   const [previewVideoId, setPreviewVideoId] = useState<string | null>(null);
   const [expandedDescIds, setExpandedDescIds] = useState<Record<string, boolean>>({});
-  const [activeTab, setActiveTab] = useState<'games' | 'apps'>('games');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [showSuggestModal, setShowSuggestModal] = useState(false);
   const [suggestionData, setSuggestionData] = useState({
     name: '',
-    type: 'game' as 'game' | 'app',
+    type: (isAppsMode ? 'app' : 'game') as 'game' | 'app',
     description: '',
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -377,30 +429,34 @@ export function GamesApps() {
     return newOnes.length > 0 ? newOnes : GAMES.slice(0, 5);
   }, []);
 
-  const recentItems = useMemo(
-    () =>
-      recentIds
-        .map((id) => allCatalogItems.find((item) => item.id === id))
-        .filter((item): item is GameItem => Boolean(item) && item.id !== 'gta-5-6'),
-    [recentIds, allCatalogItems]
-  );
+  const recentItems = useMemo(() => {
+    const allowedSet = new Set((isAppsMode ? APPS : GAMES).map((i) => i.id));
+    return recentIds
+      .filter((id) => allowedSet.has(id))
+      .map((id) => allCatalogItems.find((item) => item.id === id))
+      .filter((item): item is GameItem => Boolean(item) && item.id !== 'gta-5-6');
+  }, [recentIds, allCatalogItems, isAppsMode]);
 
-  const favoriteItems = useMemo(
-    () =>
-      favoriteIds
-        .map((id) => allCatalogItems.find((item) => item.id === id))
-        .filter((item): item is GameItem => Boolean(item) && item.id !== 'gta-5-6'),
-    [favoriteIds, allCatalogItems]
-  );
+  const favoriteItems = useMemo(() => {
+    const allowedSet = new Set((isAppsMode ? APPS : GAMES).map((i) => i.id));
+    return favoriteIds
+      .filter((id) => allowedSet.has(id))
+      .map((id) => allCatalogItems.find((item) => item.id === id))
+      .filter((item): item is GameItem => Boolean(item) && item.id !== 'gta-5-6');
+  }, [favoriteIds, allCatalogItems, isAppsMode]);
+
+  useEffect(() => {
+    setSuggestionData((prev) => ({ ...prev, type: isAppsMode ? 'app' : 'game' }));
+  }, [isAppsMode]);
 
   // Auto-advance spotlight banner
   useEffect(() => {
-    if (isGameActive || activeTab !== 'games' || spotlightPaused || spotlightItems.length <= 1) return;
+    if (isGameActive || isAppsMode || spotlightPaused || spotlightItems.length <= 1) return;
     const timer = setInterval(() => {
       setSpotlightIndex((prev) => (prev + 1) % spotlightItems.length);
     }, 6500);
     return () => clearInterval(timer);
-  }, [isGameActive, activeTab, spotlightPaused, spotlightItems.length]);
+  }, [isGameActive, isAppsMode, spotlightPaused, spotlightItems.length]);
 
   useEffect(() => {
     try {
@@ -746,32 +802,243 @@ export function GamesApps() {
     }
   }, [isStoryModeFullscreen]);
 
+  const syncIframeViewport = (isFull: boolean) => {
+    const iframe = iframeRef.current;
+    if (!iframe) return;
+
+    try {
+      iframe.contentWindow?.postMessage(
+        { type: 'CENTRALTOK_FULLSCREEN', fullscreen: isFull },
+        '*'
+      );
+    } catch {}
+
+    try {
+      const win = iframe.contentWindow;
+      const doc = iframe.contentDocument;
+      if (!win || !doc || !doc.body) return;
+
+      const styleId = 'gt-fullscreen-scale-style';
+      let styleEl = doc.getElementById(styleId) as HTMLStyleElement | null;
+
+      if (isFull) {
+        if (!styleEl) {
+          styleEl = doc.createElement('style');
+          styleEl.id = styleId;
+          styleEl.textContent = `
+            html, body {
+              width: 100vw !important;
+              height: 100vh !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              overflow: hidden !important;
+              background: #000000 !important;
+            }
+            #unity-container, #unityContainer, #gameContainer, .webgl-content, #openfl-content {
+              position: fixed !important;
+              inset: 0 !important;
+              left: 0 !important;
+              top: 0 !important;
+              width: 100vw !important;
+              height: 100vh !important;
+              max-width: 100vw !important;
+              max-height: 100vh !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              transform: none !important;
+              display: flex !important;
+              align-items: center !important;
+              justify-content: center !important;
+              background: #000000 !important;
+            }
+          `;
+          (doc.head || doc.documentElement).appendChild(styleEl);
+        }
+
+        const containers = doc.querySelectorAll('#unityContainer, #unity-container, #gameContainer, .webgl-content');
+        containers.forEach((node) => {
+          if (!(node instanceof HTMLElement)) return;
+          if (!node.dataset.gtOrigFsStyleSaved) {
+            node.dataset.gtOrigFsStyleSaved = '1';
+            node.dataset.gtOrigW = node.style.width || '';
+            node.dataset.gtOrigH = node.style.height || '';
+            node.dataset.gtOrigTransform = node.style.transform || '';
+          }
+          node.style.width = '100vw';
+          node.style.height = '100vh';
+          node.style.transform = 'none';
+        });
+
+        try {
+          win.dispatchEvent(new Event('resize'));
+        } catch {}
+
+        requestAnimationFrame(() => {
+          try {
+            const winW = win.innerWidth || doc.documentElement.clientWidth || iframe.clientWidth;
+            const winH = win.innerHeight || doc.documentElement.clientHeight || iframe.clientHeight;
+            if (!winW || !winH) return;
+
+            const canvas = doc.querySelector('#unity-canvas, #MMFCanvas, #canvas, canvas');
+            if (!(canvas instanceof HTMLElement)) return;
+
+            const rect = canvas.getBoundingClientRect();
+            if (!canvas.dataset.gtOrigCanvasSaved) {
+              canvas.dataset.gtOrigCanvasSaved = '1';
+              canvas.dataset.gtOrigWidth = canvas.style.width || '';
+              canvas.dataset.gtOrigHeight = canvas.style.height || '';
+              canvas.dataset.gtOrigMaxW = canvas.style.maxWidth || '';
+              canvas.dataset.gtOrigMaxH = canvas.style.maxHeight || '';
+              canvas.dataset.gtOrigPos = canvas.style.position || '';
+              canvas.dataset.gtOrigLeft = canvas.style.left || '';
+              canvas.dataset.gtOrigTop = canvas.style.top || '';
+              canvas.dataset.gtOrigTransform = canvas.style.transform || '';
+              const baseW = rect.width > 10 ? rect.width : Number((canvas as HTMLCanvasElement).width) || 16;
+              const baseH = rect.height > 10 ? rect.height : Number((canvas as HTMLCanvasElement).height) || 9;
+              canvas.dataset.gtOrigAspect = String(baseW / Math.max(1, baseH));
+            }
+
+            const fillsWidth = rect.width >= winW * 0.94 && rect.height <= winH + 4;
+            const fillsHeight = rect.height >= winH * 0.94 && rect.width <= winW + 4;
+            const overflows = rect.width > winW + 4 || rect.height > winH + 4;
+
+            if ((!fillsWidth && !fillsHeight) || overflows) {
+              const savedAspect = Number(canvas.dataset.gtOrigAspect);
+              const aspect = Number.isFinite(savedAspect) && savedAspect > 0 ? savedAspect : 16 / 9;
+              const targetW = Math.max(1, Math.round(Math.min(winW, winH * aspect)));
+              const targetH = Math.max(1, Math.round(Math.min(winH, winW / aspect)));
+              canvas.style.width = `${targetW}px`;
+              canvas.style.height = `${targetH}px`;
+              canvas.style.maxWidth = '100vw';
+              canvas.style.maxHeight = '100vh';
+              if (canvas.style.transform && canvas.style.transform.includes('translate')) {
+                canvas.style.transform = 'none';
+              }
+            }
+          } catch {}
+        });
+      } else {
+        if (styleEl) styleEl.remove();
+
+        const containers = doc.querySelectorAll('[data-gt-orig-fs-style-saved="1"]');
+        containers.forEach((node) => {
+          if (!(node instanceof HTMLElement)) return;
+          node.style.width = node.dataset.gtOrigW || '';
+          node.style.height = node.dataset.gtOrigH || '';
+          node.style.transform = node.dataset.gtOrigTransform || '';
+          delete node.dataset.gtOrigFsStyleSaved;
+        });
+
+        const canvases = doc.querySelectorAll('[data-gt-orig-canvas-saved="1"]');
+        canvases.forEach((node) => {
+          if (!(node instanceof HTMLElement)) return;
+          node.style.width = node.dataset.gtOrigWidth || '';
+          node.style.height = node.dataset.gtOrigHeight || '';
+          node.style.maxWidth = node.dataset.gtOrigMaxW || '';
+          node.style.maxHeight = node.dataset.gtOrigMaxH || '';
+          node.style.position = node.dataset.gtOrigPos || '';
+          node.style.left = node.dataset.gtOrigLeft || '';
+          node.style.top = node.dataset.gtOrigTop || '';
+          node.style.transform = node.dataset.gtOrigTransform || '';
+          delete node.dataset.gtOrigCanvasSaved;
+        });
+
+        try {
+          win.dispatchEvent(new Event('resize'));
+        } catch {}
+      }
+    } catch {
+      // Cross-origin iframes cannot be mutated directly
+    }
+  };
+
+  // Sync HTML attribute and iframe canvas/layout sizing reliably when fullscreen toggles or resizes
+  useEffect(() => {
+    const htmlEl = document.documentElement;
+    if (isGameActive && isPlayerFullscreen) {
+      htmlEl.setAttribute('data-game-fullscreen', 'true');
+    } else {
+      htmlEl.removeAttribute('data-game-fullscreen');
+    }
+
+    if (!isGameActive) return;
+
+    const runSync = () => syncIframeViewport(isPlayerFullscreen);
+    runSync();
+    const t1 = setTimeout(runSync, 60);
+    const t2 = setTimeout(runSync, 180);
+    const t3 = setTimeout(runSync, 420);
+    const t4 = setTimeout(runSync, 850);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && playerContainerRef.current) {
+      ro = new ResizeObserver(() => {
+        if (isPlayerFullscreen || document.fullscreenElement) {
+          syncIframeViewport(true);
+        } else {
+          syncIframeViewport(false);
+        }
+      });
+      ro.observe(playerContainerRef.current);
+    }
+
+    const onWindowResize = () => syncIframeViewport(isPlayerFullscreen || Boolean(document.fullscreenElement));
+    window.addEventListener('resize', onWindowResize);
+
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+      clearTimeout(t4);
+      ro?.disconnect();
+      window.removeEventListener('resize', onWindowResize);
+    };
+  }, [isGameActive, isPlayerFullscreen, activeGameUrl]);
+
+  useEffect(() => {
+    return () => {
+      document.documentElement.removeAttribute('data-game-fullscreen');
+    };
+  }, []);
+
   // Sync native browser Fullscreen changes (Esc key or in-game fullscreen triggers)
   useEffect(() => {
     const onFullscreenChange = () => {
-      if (document.fullscreenElement) {
+      const hasNativeFs = Boolean(
+        document.fullscreenElement ||
+          (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement
+      );
+      if (hasNativeFs) {
         if (isGameActive) {
           setIsPlayerFullscreen(true);
+          syncIframeViewport(true);
         }
       } else {
         setIsPlayerFullscreen(false);
+        if (isGameActive) {
+          syncIframeViewport(false);
+        }
       }
       if (isGameActive) {
         requestAnimationFrame(() => focusGameIframe());
+        setTimeout(() => syncIframeViewport(hasNativeFs), 120);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isPlayerFullscreen && !document.fullscreenElement) {
         setIsPlayerFullscreen(false);
+        syncIframeViewport(false);
         if (isGameActive) {
           requestAnimationFrame(() => focusGameIframe());
         }
       }
     };
     document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
     window.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [isPlayerFullscreen, isGameActive]);
@@ -859,7 +1126,7 @@ export function GamesApps() {
   };
 
   const openMysteryRoulette = () => {
-    const poolSource = activeTab === 'apps' ? APPS : GAMES;
+    const poolSource = isAppsMode ? APPS : GAMES;
     const pool = poolSource.filter((g) => g.id !== 'gta-5-6');
     if (pool.length === 0) return;
 
@@ -886,7 +1153,8 @@ export function GamesApps() {
 
   const handleCopyGameLink = (item: GameItem, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    const base = `${window.location.origin}${window.location.pathname}#/games-apps?play=${encodeURIComponent(item.id)}`;
+    const targetRoute = APPS.some((a) => a.id === item.id) ? '/apps' : '/games-apps';
+    const base = `${window.location.origin}${window.location.pathname}#${targetRoute}?play=${encodeURIComponent(item.id)}`;
     try {
       navigator.clipboard.writeText(base);
       setCopiedId(item.id);
@@ -1006,7 +1274,7 @@ export function GamesApps() {
     setActiveGameTitle(null);
 
     if (location.search.includes('play=')) {
-      navigate('/games-apps', { replace: true });
+      navigate(isAppsMode ? '/apps' : '/games-apps', { replace: true });
     }
 
     if (currentUser) {
@@ -1020,16 +1288,29 @@ export function GamesApps() {
   const enterFullscreen = async (e?: React.MouseEvent<HTMLButtonElement>) => {
     e?.currentTarget.blur();
     setIsPlayerFullscreen(true);
-    const el = playerContainerRef.current;
-    if (el && el.requestFullscreen) {
+    const el = playerContainerRef.current as (HTMLDivElement & {
+      webkitRequestFullscreen?: () => Promise<void>;
+    }) | null;
+    if (el) {
       try {
-        await el.requestFullscreen();
+        if (el.requestFullscreen) {
+          await el.requestFullscreen();
+        } else if (el.webkitRequestFullscreen) {
+          await el.webkitRequestFullscreen();
+        }
       } catch {
         // Fallback CSS fullscreen already activated via setIsPlayerFullscreen(true)
       }
     }
-    requestAnimationFrame(() => focusGameIframe(true));
-    setTimeout(() => focusGameIframe(true), 80);
+    syncIframeViewport(true);
+    requestAnimationFrame(() => {
+      syncIframeViewport(true);
+      focusGameIframe(true);
+    });
+    setTimeout(() => {
+      syncIframeViewport(true);
+      focusGameIframe(true);
+    }, 120);
   };
 
   const exitFullscreen = async (e?: React.MouseEvent<HTMLButtonElement>) => {
@@ -1040,7 +1321,11 @@ export function GamesApps() {
       } catch {}
     }
     setIsPlayerFullscreen(false);
-    requestAnimationFrame(() => focusGameIframe(true));
+    syncIframeViewport(false);
+    requestAnimationFrame(() => {
+      syncIframeViewport(false);
+      focusGameIframe(true);
+    });
   };
 
   const getPlayersForGame = (gameTitle: string) => {
@@ -1149,7 +1434,7 @@ export function GamesApps() {
 
   const moreGamesList = useMemo(
     () =>
-      allCatalogItems.filter((item) => {
+      (isAppsMode ? APPS : GAMES).filter((item) => {
         if (item.id === 'gta-5-6' && gtaCardPhase === 'gone') return false;
         if (sidebarSearch.trim()) {
           const q = sidebarSearch.toLowerCase();
@@ -1160,10 +1445,10 @@ export function GamesApps() {
         }
         return true;
       }),
-    [allCatalogItems, gtaCardPhase, sidebarSearch]
+    [isAppsMode, gtaCardPhase, sidebarSearch]
   );
 
-  const baseList = activeTab === 'games' ? GAMES : APPS;
+  const baseList = isAppsMode ? APPS : GAMES;
   const filteredList = baseList.filter((item) => {
     if (item.id === 'gta-5-6' && gtaCardPhase === 'gone') return false;
     if (gameSearchQuery.trim()) {
@@ -1174,25 +1459,273 @@ export function GamesApps() {
       const matchesTag = item.tags?.some((t) => t.toLowerCase().includes(q));
       if (!matchesTitle && !matchesCategory && !matchesCreator && !matchesTag) return false;
     }
-    if (activeTab === 'apps') return true;
+    if (isAppsMode) return true;
     if (selectedCategory === 'All') return true;
     return item.category?.toLowerCase() === selectedCategory.toLowerCase();
   });
 
   const activeSpotlight = spotlightItems[spotlightIndex % Math.max(1, spotlightItems.length)];
   const shelfItems = shelfTab === 'recent' ? recentItems : favoriteItems;
+  const isActiveItemAnApp = Boolean(activeItem && APPS.some((a) => a.id === activeItem.id));
 
   return (
     <>
       <AnimatePresence mode="wait">
         {isGameActive && activeItem ? (
+          isAppsMode || isActiveItemAnApp ? (
+            /* CLASSIC WINDOWED APP MODAL VIEW (Restored Original Apps Modal) */
+            <motion.div
+              key={`app-modal-${activeItem.id}`}
+              initial={isLowQuality ? { opacity: 1 } : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={isLowQuality ? { opacity: 1 } : { opacity: 0 }}
+              style={isPlayerFullscreen ? { transform: 'none' } : undefined}
+              className={
+                isPlayerFullscreen
+                  ? 'fixed inset-0 z-[2000] bg-black'
+                  : 'fixed inset-0 z-[1500] bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-5'
+              }
+            >
+              <motion.div
+                ref={playerContainerRef}
+                id="game-player-container"
+                initial={isLowQuality || isPlayerFullscreen ? { opacity: 1 } : { scale: 0.96, opacity: 0, y: 8 }}
+                animate={{ scale: 1, opacity: 1, y: 0 }}
+                exit={isLowQuality ? { opacity: 1 } : { scale: 0.96, opacity: 0 }}
+                style={isPlayerFullscreen ? { transform: 'none' } : undefined}
+                onPointerDown={(e) => {
+                  const target = e.target as HTMLElement | null;
+                  if (target && (target.closest('button') || target.closest('input') || target.closest('a'))) return;
+                  requestAnimationFrame(() => focusGameIframe(true));
+                }}
+                className={
+                  isPlayerFullscreen
+                    ? 'fixed inset-0 z-[2000] w-screen h-screen bg-black flex flex-col overscroll-contain'
+                    : 'w-full max-w-[1360px] h-[90vh] rounded-3xl bg-[#121216] border border-white/15 shadow-2xl overflow-hidden flex flex-col overscroll-contain'
+                }
+              >
+                <AnimatePresence>
+                  {isPlayerFullscreen && (
+                    <motion.button
+                      key="glass-fullscreen-exit"
+                      type="button"
+                      onClick={exitFullscreen}
+                      initial={{ opacity: 0, scale: 0.72, y: -14, filter: 'blur(12px)' }}
+                      animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
+                      exit={{ opacity: 0, scale: 0.84, y: -10, filter: 'blur(8px)' }}
+                      whileHover={{ scale: 1.05 }}
+                      whileTap={{ scale: 0.94 }}
+                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                      className="glass-exit-btn fixed top-4 right-4 z-[2050] px-4 py-2 rounded-xl text-white font-black text-xs uppercase tracking-widest flex items-center gap-2 cursor-pointer select-none"
+                    >
+                      <Square size={13} fill="currentColor" className="text-red-100 drop-shadow" />
+                      <span className="drop-shadow-sm">Exit</span>
+                    </motion.button>
+                  )}
+                </AnimatePresence>
+
+                {/* Original App Window Modal Top Bar */}
+                {!isPlayerFullscreen && (
+                  <div className="px-4 sm:px-5 py-3 bg-[#18181d] border-b border-white/10 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={activeItem.icon || getFallbackCover(activeItem)}
+                        alt={activeItem.title}
+                        referrerPolicy="no-referrer"
+                        className="w-9 h-9 rounded-xl bg-zinc-900 object-cover border border-white/10 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-sm sm:text-base font-extrabold text-white truncate">
+                            {activeItem.title}
+                          </h2>
+                          {activePlayers.length > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold shrink-0">
+                              {activePlayers.length} active
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-zinc-400 truncate">
+                          {activeItem.creator || 'GalaxyTok Apps'} · {activeItem.category}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 ml-auto">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          toggleFavoriteGame(activeItem.id);
+                          focusGameIframe(true);
+                        }}
+                        title={activeFavorited ? 'Remove Favorite' : 'Save Favorite'}
+                        className={`p-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                          activeFavorited
+                            ? 'bg-amber-400/15 border-amber-400/40 text-amber-300'
+                            : 'bg-[#202026] hover:bg-[#2a2a32] border-white/10 text-zinc-300'
+                        }`}
+                      >
+                        <Star size={14} className={activeFavorited ? 'fill-amber-400 text-amber-400' : ''} />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          toggleLikeGame(activeItem.id);
+                          focusGameIframe(true);
+                        }}
+                        title="Like app"
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                          activeLikedByMe
+                            ? 'bg-rose-500/15 border-rose-500/40 text-rose-400'
+                            : 'bg-[#202026] hover:bg-[#2a2a32] border-white/10 text-zinc-300'
+                        }`}
+                      >
+                        <Heart size={14} className={activeLikedByMe ? 'fill-rose-500 text-rose-500' : ''} />
+                        <span>{formatCompactCount(activeLikesList.length)}</span>
+                      </button>
+
+                      <div className="hidden sm:flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#202026] border border-white/10">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.currentTarget.blur();
+                            setIsPlayerMuted((m) => !m);
+                            focusGameIframe(true);
+                          }}
+                          aria-label={isPlayerMuted ? 'Unmute app audio' : 'Mute app audio'}
+                          className="text-zinc-300 hover:text-white cursor-pointer"
+                        >
+                          {isPlayerMuted || playerVolume === 0 ? (
+                            <VolumeX size={15} className="text-red-400" />
+                          ) : (
+                            <Volume2 size={15} />
+                          )}
+                        </button>
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          value={isPlayerMuted ? 0 : playerVolume}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setPlayerVolume(val);
+                            if (val > 0 && isPlayerMuted) setIsPlayerMuted(false);
+                            if (val === 0) setIsPlayerMuted(true);
+                          }}
+                          onPointerUp={(e) => {
+                            e.currentTarget.blur();
+                            focusGameIframe(true);
+                          }}
+                          aria-label="App volume"
+                          className="w-20 accent-white cursor-pointer h-1.5 bg-zinc-700 rounded-lg"
+                        />
+                      </div>
+
+                      <a
+                        href={activeItem.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open in new tab"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#202026] hover:bg-[#2a2a32] border border-white/10 text-xs font-bold text-zinc-200 transition-colors"
+                      >
+                        <ExternalLink size={14} />
+                        <span className="hidden md:inline">Open Tab</span>
+                      </a>
+
+                      <button
+                        type="button"
+                        onClick={enterFullscreen}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-zinc-200 text-black font-bold text-xs transition-colors cursor-pointer"
+                      >
+                        <Maximize2 size={14} />
+                        <span className="hidden sm:inline">Fullscreen</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleExit}
+                        aria-label="Close app modal"
+                        className="p-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/35 text-red-300 hover:text-white transition-colors cursor-pointer"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div
+                  id="game-viewport-wrapper"
+                  className="flex-1 w-full h-full bg-black relative overscroll-contain"
+                >
+                  {activeGameUrl ? (
+                    <iframe
+                      ref={iframeRef}
+                      id="game-iframe"
+                      src={activeGameUrl}
+                      tabIndex={0}
+                      onLoad={() => {
+                        applyVolumeToIframe(iframeRef.current, playerVolume, isPlayerMuted);
+                        attachSameOriginIframeObserver();
+                        syncIframeViewport(isPlayerFullscreen);
+                        focusGameIframe();
+                        if (activeGameUrl.includes('CentralMusic.html')) {
+                          try {
+                            const raw = localStorage.getItem('aura_listen_along_target');
+                            if (raw) {
+                              const target = JSON.parse(raw);
+                              if (
+                                iframeRef.current?.contentWindow &&
+                                target &&
+                                (!target.syncedAt || Date.now() - target.syncedAt < 180000)
+                              ) {
+                                iframeRef.current.contentWindow.postMessage(
+                                  { type: 'CENTRALMUSIC_SYNC', payload: target },
+                                  '*'
+                                );
+                              }
+                            }
+                          } catch {}
+                        }
+                      }}
+                      className="w-full h-full border-none block overscroll-contain"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; gamepad; fullscreen"
+                      allowFullScreen
+                      title={activeItem.title}
+                    />
+                  ) : null}
+
+                  {isCrashed && crashGraceSeconds !== null && !crashEnforced && (
+                    <div
+                      style={{ backgroundColor: 'rgba(0, 0, 0, 0.5)' }}
+                      className="absolute inset-0 z-[1900] pointer-events-none flex flex-col items-center justify-start pt-12 px-4"
+                    >
+                      <div className="bg-black/85 border border-red-500/60 text-white rounded-2xl px-6 py-4 shadow-2xl max-w-lg w-full text-center">
+                        <div className="flex items-center justify-center gap-2 text-amber-400 font-black text-xs uppercase tracking-widest mb-1.5">
+                          <AlertTriangle size={16} />
+                          <span>Service Interrupting in {crashGraceSeconds}s</span>
+                        </div>
+                        <h2 className="text-lg sm:text-xl font-black tracking-tight text-white">
+                          Save your Progress, Something went wrong.
+                        </h2>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            </motion.div>
+          ) : (
           <motion.div
             key={`theater-${activeItem.id}`}
             ref={theaterScrollRef}
-            initial={isLowQuality || isStoryModeFullscreen ? { opacity: 1 } : { opacity: 0, scale: 0.97, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
+            initial={isLowQuality || isStoryModeFullscreen || isPlayerFullscreen ? { opacity: 1 } : { opacity: 0, scale: 0.97, y: 10 }}
+            animate={isPlayerFullscreen ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
             exit={isLowQuality || isStoryModeFullscreen ? { opacity: 1 } : { opacity: 0, scale: 0.98 }}
             transition={isLowQuality || isStoryModeFullscreen ? { duration: 0 } : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            style={isPlayerFullscreen ? { transform: 'none' } : undefined}
             className={`w-full h-full ${isStoryModeFullscreen ? 'bg-black' : 'bg-[#0f0f10] text-zinc-100 overscroll-contain'} relative ${
               isPlayerFullscreen ? 'overflow-hidden' : 'overflow-y-auto'
             }`}
@@ -1324,6 +1857,7 @@ export function GamesApps() {
 
                 {/* Embedded Game / App Viewport ("Game here") */}
                 <div
+                  id="game-viewport-wrapper"
                   className={
                     isPlayerFullscreen
                       ? 'flex-1 w-full h-full bg-black relative overscroll-contain'
@@ -1339,6 +1873,7 @@ export function GamesApps() {
                       onLoad={() => {
                         applyVolumeToIframe(iframeRef.current, playerVolume, isPlayerMuted);
                         attachSameOriginIframeObserver();
+                        syncIframeViewport(isPlayerFullscreen);
                         focusGameIframe();
                         if (activeGameUrl.includes('CentralMusic.html')) {
                           try {
@@ -1678,10 +2213,11 @@ export function GamesApps() {
           </div>
         </div>
           </motion.div>
+          )
         ) : (
       <motion.div
-        key="catalog-view"
-        id="games-page"
+        key={`catalog-${initialMode}`}
+        id={isAppsMode ? 'apps-page' : 'games-page'}
         initial={isLowQuality ? { opacity: 1 } : { opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={isLowQuality ? { opacity: 1 } : { opacity: 0, scale: 0.985 }}
@@ -1696,11 +2232,20 @@ export function GamesApps() {
           <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-white/[0.08]">
             <div className="flex items-center justify-between lg:justify-start gap-3">
               <div>
-                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-                  The Playground
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-2.5">
+                  {isAppsMode ? (
+                    <>
+                      <LayoutGrid size={26} className="text-cyan-400" />
+                      <span>Apps Hub</span>
+                    </>
+                  ) : (
+                    <span>The Playground</span>
+                  )}
                 </h1>
                 <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
-                  Explore instant games and apps · Hover any card for gameplay &amp; trailer preview
+                  {isAppsMode
+                    ? 'Open music, movies, 3D creative studios, and social web apps inside instant modals'
+                    : 'Explore instant games · Hover any card for gameplay & trailer preview'}
                 </p>
               </div>
             </div>
@@ -1715,7 +2260,7 @@ export function GamesApps() {
                 type="text"
                 value={gameSearchQuery}
                 onChange={(e) => setGameSearchQuery(e.target.value)}
-                placeholder="Search games, genres, or creators..."
+                placeholder={isAppsMode ? 'Search apps, tools, or creators...' : 'Search games, genres, or creators...'}
                 className="w-full bg-[#18181b] border border-white/10 rounded-xl pl-10 pr-9 py-2.5 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/30 transition-colors select-text cursor-text"
               />
               {gameSearchQuery && (
@@ -1731,62 +2276,36 @@ export function GamesApps() {
 
             {/* Right Controls */}
             <div className="flex flex-wrap items-center gap-2.5">
-              {/* Magnetic Tab Switcher (Anim #3) */}
-              <div className="flex bg-[#18181b] p-1 rounded-xl border border-white/10 relative">
+              {!isAppsMode && (
                 <button
                   type="button"
-                  onClick={() => setActiveTab('games')}
-                  className={`relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                    activeTab === 'games' ? 'text-black' : 'text-zinc-400 hover:text-white'
-                  }`}
+                  onClick={openMysteryRoulette}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 text-xs font-bold transition-colors cursor-pointer"
                 >
-                  {activeTab === 'games' && (
-                    <motion.span
-                      layoutId={isLowQuality ? undefined : 'playground-main-tab-pill'}
-                      transition={isLowQuality ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 rounded-lg bg-white"
-                    />
-                  )}
-                  <Gamepad2 size={15} className="relative z-10" />
-                  <span className="relative z-10">Games</span>
+                  <Dices size={14} className="text-indigo-300" />
+                  <span>Mystery Pick</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('apps')}
-                  className={`relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                    activeTab === 'apps' ? 'text-black' : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  {activeTab === 'apps' && (
-                    <motion.span
-                      layoutId={isLowQuality ? undefined : 'playground-main-tab-pill'}
-                      transition={isLowQuality ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 rounded-lg bg-white"
-                    />
-                  )}
-                  <LayoutGrid size={15} className="relative z-10" />
-                  <span className="relative z-10">Apps</span>
-                </button>
-              </div>
-
-              {/* Mystery Game / Random Pick Button (#2) */}
-              <button
-                type="button"
-                onClick={openMysteryRoulette}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 text-xs font-bold transition-colors cursor-pointer"
-              >
-                <Dices size={14} className="text-indigo-300" />
-                <span>Mystery Pick</span>
-              </button>
+              )}
 
               <button
                 type="button"
-                onClick={() => setShowSuggestModal(true)}
+                onClick={() => {
+                  setSuggestionData((prev) => ({ ...prev, type: isAppsMode ? 'app' : 'game' }));
+                  setShowSuggestModal(true);
+                }}
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#18181b] hover:bg-[#222227] border border-white/10 text-amber-300 text-xs font-bold transition-colors cursor-pointer"
               >
                 <Lightbulb size={14} />
-                <span>Suggest</span>
+                <span>Suggest {isAppsMode ? 'App' : 'Game'}</span>
               </button>
+
+              <Link
+                to={isAppsMode ? '/games-apps' : '/apps'}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#18181b] hover:bg-[#222227] border border-white/10 text-zinc-200 hover:text-white text-xs font-bold transition-colors"
+              >
+                {isAppsMode ? <Gamepad2 size={14} className="text-purple-400" /> : <LayoutGrid size={14} className="text-cyan-400" />}
+                <span>{isAppsMode ? 'Games' : 'Apps'}</span>
+              </Link>
 
               <Link
                 to="/dmca"
@@ -1799,7 +2318,7 @@ export function GamesApps() {
           </header>
 
           {/* Clean Genre Filter Strip with Magnetic Sliding Pill (Anim #3) */}
-          {activeTab === 'games' && (
+          {!isAppsMode && (
             <div className="flex items-center gap-2 py-4 overflow-x-auto hide-scrollbar">
               {CATEGORY_LIST.map((cat) => {
                 const isActive = selectedCategory === cat;
@@ -1829,7 +2348,7 @@ export function GamesApps() {
           )}
 
           {/* UI #1: Dynamic Hero Spotlight Banner for New Drops */}
-          {activeTab === 'games' &&
+          {!isAppsMode &&
             selectedCategory === 'All' &&
             !gameSearchQuery.trim() &&
             activeSpotlight && (
@@ -2062,13 +2581,17 @@ export function GamesApps() {
             </section>
           )}
 
-          {/* 3-Column Wide 16:9 Showcase Grid */}
+          {/* Showcase Grid: Original Iconic App Modals/Cards on /apps vs 16:9 Games Grid on /games-apps */}
           {filteredList.length === 0 ? (
             <div className="py-20 text-center rounded-2xl border border-white/[0.07] bg-[#141416] mt-4">
-              <Gamepad2 size={36} className="mx-auto text-zinc-600 mb-3" />
+              {isAppsMode ? (
+                <LayoutGrid size={36} className="mx-auto text-zinc-600 mb-3" />
+              ) : (
+                <Gamepad2 size={36} className="mx-auto text-zinc-600 mb-3" />
+              )}
               <h2 className="text-base font-bold text-white">No matching titles found</h2>
               <p className="text-xs text-zinc-400 mt-1">
-                Try clearing your search or choosing another genre above.
+                Try clearing your search or choosing another filter above.
               </p>
               <button
                 type="button"
@@ -2080,6 +2603,154 @@ export function GamesApps() {
               >
                 Reset Filters
               </button>
+            </div>
+          ) : isAppsMode ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mt-6">
+              {filteredList.map((item) => {
+                const players = getPlayersForGame(item.title);
+                const likesList = catalogStats.likes[item.id] || [];
+                const likedByMe = likesList.includes(voterId);
+                const viewCount = catalogStats.views[item.id] || 0;
+                const accent = getAppAccentClasses(item.color);
+
+                return (
+                  <motion.div
+                    key={item.id}
+                    whileHover={isLowQuality ? undefined : { y: -4 }}
+                    onClick={() => handleItemClick(item)}
+                    className={`group relative cursor-pointer rounded-3xl bg-[#15151a] border ${accent.border} p-6 flex flex-col justify-between overflow-hidden shadow-xl transition-all duration-300`}
+                  >
+                    <div className={`pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b ${accent.glow}`} />
+
+                    <div className="relative z-10">
+                      {/* Top Icon & Quick Actions */}
+                      <div className="flex items-start justify-between gap-4 mb-5">
+                        <div className="w-16 h-16 rounded-2xl bg-zinc-900 border border-white/15 overflow-hidden shadow-lg shrink-0 flex items-center justify-center">
+                          <img
+                            src={item.icon || getFallbackCover(item)}
+                            alt={item.title}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              const fallback = getFallbackCover(item);
+                              if (e.currentTarget.src !== fallback) {
+                                e.currentTarget.src = fallback;
+                              }
+                            }}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => toggleFavoriteGame(item.id, e)}
+                            title={favoriteIds.includes(item.id) ? 'Remove Favorite' : 'Save Favorite'}
+                            className={`w-8 h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                              favoriteIds.includes(item.id)
+                                ? 'bg-amber-400/90 border-amber-200 text-zinc-950'
+                                : 'bg-black/40 hover:bg-black/70 border-white/10 text-zinc-300'
+                            }`}
+                          >
+                            <Star size={14} className={favoriteIds.includes(item.id) ? 'fill-zinc-950' : ''} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => toggleLikeGame(item.id, e)}
+                            title={likedByMe ? 'Unlike' : 'Like'}
+                            className={`w-8 h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                              likedByMe
+                                ? 'bg-rose-500/80 border-rose-300/60 text-white'
+                                : 'bg-black/40 hover:bg-black/70 border-white/10 text-zinc-300'
+                            }`}
+                          >
+                            <Heart size={14} className={likedByMe ? 'fill-white' : ''} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => handleCopyGameLink(item, e)}
+                            title="Copy app link"
+                            className="w-8 h-8 rounded-xl bg-black/40 hover:bg-black/70 border border-white/10 text-zinc-300 flex items-center justify-center transition-colors cursor-pointer"
+                          >
+                            {copiedId === item.id ? (
+                              <Check size={14} className="text-emerald-400" />
+                            ) : (
+                              <Copy size={14} />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Badges & Title */}
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${accent.badge}`}>
+                          {item.category}
+                        </span>
+                        {item.badge && (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-400 text-zinc-950 font-black text-[10px] uppercase tracking-wider flex items-center gap-1">
+                            <Sparkles size={10} />
+                            {item.badge}
+                          </span>
+                        )}
+                        {players.length > 0 && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                            {players.length} active
+                          </span>
+                        )}
+                      </div>
+
+                      <h3 className="text-xl font-black text-white tracking-tight">{item.title}</h3>
+                      <p className="text-xs text-zinc-400 font-medium mt-0.5">
+                        {item.creator || 'GalaxyTok Apps'}
+                      </p>
+
+                      <p className="text-sm text-zinc-300 leading-relaxed mt-3 line-clamp-3">
+                        {item.description}
+                      </p>
+
+                      {item.tags?.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 mt-4">
+                          {item.tags.slice(0, 4).map((tag) => (
+                            <span
+                              key={tag}
+                              className="text-[10px] font-semibold text-zinc-400 bg-white/[0.05] border border-white/[0.06] px-2 py-0.5 rounded-md"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Card Footer: Stats + Open App Modal CTA */}
+                    <div className="relative z-10 mt-6 pt-4 border-t border-white/[0.08] flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 text-xs text-zinc-400">
+                        <span className="inline-flex items-center gap-1">
+                          <Eye size={13} className="text-zinc-500" />
+                          {formatCompactCount(viewCount)}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Heart size={13} className={likedByMe ? 'fill-rose-400 text-rose-400' : 'text-zinc-500'} />
+                          {formatCompactCount(likesList.length)}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleItemClick(item);
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl font-extrabold text-xs tracking-wide shadow-md transition-transform active:scale-95 cursor-pointer ${accent.button}`}
+                      >
+                        <Play size={12} fill="currentColor" />
+                        <span>Open App</span>
+                      </button>
+                    </div>
+                  </motion.div>
+                );
+              })}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-2 items-start">
@@ -2314,6 +2985,7 @@ export function GamesApps() {
           )}
 
           {/* Editorial Bottom Section: "What are the most similar genres?" */}
+          {!isAppsMode && (
           <section className="mt-16 pt-10 border-t border-white/[0.08]">
             <div className="flex items-center justify-between gap-4 mb-6">
               <div>
@@ -2333,7 +3005,6 @@ export function GamesApps() {
                   key={card.category}
                   type="button"
                   onClick={() => {
-                    setActiveTab('games');
                     setSelectedCategory(card.category);
                     gridTopRef.current?.scrollIntoView({ behavior: 'smooth' });
                   }}
@@ -2349,6 +3020,7 @@ export function GamesApps() {
               ))}
             </div>
           </section>
+          )}
 
           {/* DMCA & Footer Strip */}
           <footer className="mt-12 rounded-2xl bg-[#141416] border border-white/[0.08] p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">

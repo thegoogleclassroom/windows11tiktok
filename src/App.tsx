@@ -21,7 +21,7 @@ import { MiniPlayer } from './components/MiniPlayer';
 import { GlobalStoryViewer } from './components/StoriesBar';
 import { CallOverlay } from './components/CallOverlay';
 import { Admin } from './pages/Admin';
-import { GamesApps, DMCAPage } from './pages/GamesApps';
+import { GamesApps, AppsPage, DMCAPage } from './pages/GamesApps';
 
 import { BookmarkBanner } from './components/BookmarkBanner';
 
@@ -178,15 +178,49 @@ export default function App() {
       return event.returnValue;
     };
 
-    const AD_BAIT_PATTERN = /to\s+ac{1,2}ess\s+the\s+content|by\s+installing\s+the\s+extension\s+you\s+get|possibility\s+to\s+view\s+any\s+video\s+without\s+advertising/i;
+    const AD_BAIT_PATTERN = /to\s+ac{1,2}ess\s+the\s+content|by\s+installing\s+the\s+extension\s+you\s+get|possibility\s+to\s+view\s+any\s+video\s+without\s+advertising|bellnewyork\.org/i;
+    const ALLOWED_EXTERNAL_TAGS = new Set(['BODY', 'HEAD', 'HTML', 'SCRIPT', 'STYLE', 'LINK', 'NOSCRIPT', 'TITLE', 'META']);
     const isAdBaitOverlay = (node: Node): node is HTMLElement => {
       if (!(node instanceof HTMLElement)) return false;
       const rootEl = document.getElementById('root');
       if (rootEl && (node === rootEl || rootEl.contains(node))) return false;
-      if (node.tagName === 'BODY' || node.tagName === 'HEAD' || node.tagName === 'HTML') return false;
+      if (ALLOWED_EXTERNAL_TAGS.has(node.tagName)) return false;
+
       const text = `${node.textContent || ''}\n${node.shadowRoot?.textContent || ''}`;
-      if (AD_BAIT_PATTERN.test(text)) return true;
-      return /content\s+blocked/i.test(text) && /install\s+the\s+extension/i.test(text);
+      if (AD_BAIT_PATTERN.test(text) || AD_BAIT_PATTERN.test(node.innerHTML || '')) return true;
+      if (/content\s+blocked/i.test(text) && /install\s+the\s+extension/i.test(text)) return true;
+
+      const srcAttr = (node.getAttribute('src') || node.getAttribute('href') || '').toLowerCase();
+      if (srcAttr.includes('bellnewyork.org') || srcAttr.includes('chrome.google.com/webstore')) {
+        return true;
+      }
+
+      // Catch closed-shadow-DOM or iframe ad modals injected as fixed high-z-index overlays directly outside #root
+      if (node.parentElement === document.body || node.parentElement === document.documentElement) {
+        const isGoogleAuthOrRecaptcha =
+          srcAttr.includes('accounts.google.com') ||
+          srcAttr.includes('firebaseapp.com') ||
+          srcAttr.includes('google.com/recaptcha') ||
+          srcAttr.includes('gstatic.com') ||
+          Boolean(node.querySelector('iframe[src*="accounts.google.com"], iframe[src*="firebaseapp.com"], iframe[src*="recaptcha"]'));
+        if (!isGoogleAuthOrRecaptcha) {
+          try {
+            const style = window.getComputedStyle(node);
+            const zIndex = Number.parseInt(style.zIndex || '0', 10);
+            const rect = node.getBoundingClientRect();
+            const isLargeFixedOverlay =
+              (style.position === 'fixed' || style.position === 'sticky') &&
+              (Number.isFinite(zIndex) ? zIndex >= 999 : false) &&
+              rect.width >= 200 &&
+              rect.height >= 200;
+            if (isLargeFixedOverlay || (node.shadowRoot && rect.width >= 200 && rect.height >= 200)) {
+              return true;
+            }
+          } catch {}
+        }
+      }
+
+      return false;
     };
 
     const purgeAdBaitOverlays = () => {
@@ -194,14 +228,28 @@ export default function App() {
         [...document.body.children, ...document.documentElement.children].forEach((child) => {
           if (isAdBaitOverlay(child)) {
             child.remove();
+          } else if (child instanceof HTMLElement && child.id !== 'root') {
+            child.querySelectorAll('div, section, aside, iframe').forEach((descendant) => {
+              if (isAdBaitOverlay(descendant)) {
+                descendant.remove();
+              }
+            });
           }
         });
       } catch {}
     };
 
     purgeAdBaitOverlays();
+    const sweepTimer = window.setInterval(purgeAdBaitOverlays, 800);
+
     const adObserver = new MutationObserver((mutations) => {
+      const rootEl = document.getElementById('root');
       for (const m of mutations) {
+        if (rootEl && rootEl.contains(m.target)) continue;
+        if (m.target instanceof HTMLElement && isAdBaitOverlay(m.target)) {
+          m.target.remove();
+          continue;
+        }
         m.addedNodes.forEach((node) => {
           if (isAdBaitOverlay(node)) {
             node.remove();
@@ -209,11 +257,12 @@ export default function App() {
         });
       }
     });
-    adObserver.observe(document.body, { childList: true });
-    adObserver.observe(document.documentElement, { childList: true });
+    adObserver.observe(document.body, { childList: true, subtree: true });
+    adObserver.observe(document.documentElement, { childList: true, subtree: true });
 
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
+      window.clearInterval(sweepTimer);
       adObserver.disconnect();
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
@@ -248,6 +297,8 @@ export default function App() {
               <Route path="/forum/sneak-peaks" element={<Navigate to="/" replace />} />
               <Route path="/sneak-peeks" element={<Navigate to="/" replace />} />
               <Route path="/games-apps" element={<GamesApps />} />
+              <Route path="/games" element={<Navigate to="/games-apps" replace />} />
+              <Route path="/apps" element={<AppsPage />} />
               <Route path="/dmca" element={<DMCAPage />} />
               <Route path="/admin" element={<Admin />} />
             </Routes>
