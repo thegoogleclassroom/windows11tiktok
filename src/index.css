@@ -486,8 +486,15 @@ html.story-mode-fullscreen * {
 }
 
 /* ======================================================
-   PRIVACY BLUR MODE: DMs, IMAGES & CALL PREVIEWS
+   PRIVACY BLUR MODE: CURSOR-OFF PAGE BLUR, DMs & MANUAL LOCK
    ====================================================== */
+html[data-cursor-off-blur="true"] #main-content,
+html[data-cursor-off-blur="true"] #desktop-sidebar,
+html[data-cursor-off-blur="true"] #mobile-bottom-nav {
+  filter: blur(18px) brightness(0.78);
+  transition: filter 0.16s ease;
+}
+
 html[data-privacy-blur="true"] .privacy-blur-target,
 html[data-privacy-blur="true"] #main-content img:not(.no-privacy-blur),
 html[data-privacy-blur="true"] #main-content video:not(.no-privacy-blur),

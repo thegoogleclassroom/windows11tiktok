@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Home, Compass, PlusSquare, MessageSquare, User, Moon, Sun, LogIn, ShieldAlert, X, Bell, BellOff, Gamepad2, ShieldCheck, Shield, Volume2, ExternalLink, Camera, Info, Rocket, Sparkles, Check, Copy, Flame, AlertTriangle, Search, Users, UserCheck, Tv, Disc, Zap, RefreshCw, Sliders, Paperclip, MessageCircle, Lock, Eye, EyeOff, Command, BookOpen, Menu, Plus, LayoutGrid, CornerDownLeft, Smartphone, Monitor, Film, Play } from 'lucide-react';
+import { Home, Compass, PlusSquare, MessageSquare, User, Moon, Sun, LogIn, ShieldAlert, X, Bell, BellOff, Gamepad2, ShieldCheck, Shield, Volume2, ExternalLink, Camera, Info, Rocket, Sparkles, Check, Copy, Flame, AlertTriangle, Search, Users, UserCheck, Tv, Disc, Zap, RefreshCw, Sliders, Paperclip, MessageCircle, Lock, Eye, EyeOff, Command, BookOpen, Menu, Plus, LayoutGrid, CornerDownLeft, Smartphone, Monitor, Film, Play, Calendar, ChevronUp, ChevronDown, Folder, MoreVertical, HelpCircle, ClipboardCheck, GraduationCap, Archive, Settings, ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { useAppStore } from '../store';
 import { AuthModal } from './AuthModal';
@@ -1884,20 +1884,20 @@ export function Layout({ children }: { children: React.ReactNode }) {
               </button>
               <button
                 type="button"
-                onClick={togglePrivacyBlurLocked}
+                onClick={() => setPrivacyBlurAutoOnLeave(!privacyBlurAutoOnLeave)}
                 className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold text-xs transition-colors cursor-pointer"
-                title="Toggle General Privacy Blur (Alt + B). DM Blur stays ON for screenshot safety."
+                title="Cursor-Off Blur: blurs the page whenever your cursor leaves the site. Turning it off keeps DM Blur ON for screenshot safety."
               >
                 <span className="flex items-center gap-2">
-                  <EyeOff size={14} className={privacyBlurLocked ? 'text-purple-500' : 'text-zinc-400'} />
+                  <EyeOff size={14} className={privacyBlurAutoOnLeave ? 'text-purple-500' : 'text-zinc-400'} />
                   <span>Privacy Blur</span>
                 </span>
                 <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
-                  privacyBlurLocked
+                  privacyBlurAutoOnLeave
                     ? 'bg-purple-500/15 text-purple-500'
                     : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'
                 }`}>
-                  {privacyBlurLocked ? 'On' : 'DM Safe'}
+                  {privacyBlurAutoOnLeave ? 'On' : 'DM Safe'}
                 </span>
               </button>
               <div className="flex flex-wrap gap-x-2 gap-y-1">
@@ -4170,34 +4170,127 @@ function CommandSearchModal({
   );
 }
 
-const CLASSROOM_MOCK_COURSES = [
+type ClassroomCourse = {
+  id: string;
+  name: string;
+  section: string;
+  teacher: string;
+  initial: string;
+  avatarBg: string;
+  bannerBg: string;
+  darkText?: boolean;
+  motif: 'tickets' | 'magnet' | 'notebook' | 'campus' | 'book' | 'monument' | 'ruler' | 'laptop' | 'leaf' | 'easel';
+  dueLabel?: string;
+  assignment?: string;
+};
+
+const CLASSROOM_MOCK_COURSES: ClassroomCourse[] = [
   {
-    name: 'AP Computer Science A',
-    section: 'Period 2 · Room 214',
-    teacher: 'Mr. Harrison',
-    color: 'from-[#1967d2] to-[#174ea6]',
-    assignment: 'Due tomorrow · Unit 6 Arrays Practice FRQ',
+    id: 'robotics-club',
+    name: 'Robotics & Coding Club',
+    section: '',
+    teacher: 'Ms. Elena Brooks',
+    initial: 'R',
+    avatarBg: '#1e88e5',
+    bannerBg: 'from-[#a6d4ff] to-[#7dc0ff]',
+    darkText: true,
+    motif: 'tickets',
   },
   {
-    name: 'AP World History: Modern',
-    section: 'Period 3 · Room 108',
-    teacher: 'Ms. Alvarez',
-    color: 'from-[#137333] to-[#0d652d]',
-    assignment: 'Due Friday · Industrialization DBQ Outline',
+    id: 'algebra-1',
+    name: 'Algebra 1 Periods 1, 2',
+    section: 'Fall 2026',
+    teacher: 'Mr. David Alvarez',
+    initial: 'A',
+    avatarBg: '#1565c0',
+    bannerBg: 'from-[#356ad6] to-[#1e4bb8]',
+    motif: 'magnet',
   },
   {
-    name: 'Honors Biology',
-    section: 'Period 5 · Lab B',
-    teacher: 'Dr. Patel',
-    color: 'from-[#007b83] to-[#005960]',
-    assignment: 'Due Thursday · Cellular Respiration Lab Notes',
+    id: 'pre-ap-english',
+    name: 'Pre-AP English 1',
+    section: '3',
+    teacher: 'Mrs. Claire Bennett',
+    initial: 'P',
+    avatarBg: '#c2185b',
+    bannerBg: 'from-[#7d55b3] to-[#5e3898]',
+    motif: 'notebook',
   },
   {
-    name: 'Algebra II Honors',
-    section: 'Period 6 · Room 304',
-    teacher: 'Mrs. Chen',
-    color: 'from-[#e37400] to-[#b06000]',
-    assignment: 'Posted today · Polynomial Factoring Set #4',
+    id: 'freshmen-2030',
+    name: 'Freshmen - Class of 2030',
+    section: '',
+    teacher: 'Ms. Hannah Park',
+    initial: 'F',
+    avatarBg: '#8d6e63',
+    bannerBg: 'from-[#b5cbe2] to-[#9ab3ce]',
+    darkText: true,
+    motif: 'campus',
+  },
+  {
+    id: 'freshman-advisory',
+    name: 'Freshman Advisory 4B',
+    section: '4B',
+    teacher: 'Ms. Rachel Kim',
+    initial: 'M',
+    avatarBg: '#6d7d8b',
+    bannerBg: 'from-[#db5f3a] to-[#bf4521]',
+    motif: 'book',
+  },
+  {
+    id: 'world-history',
+    name: '5th Hour Pre-AP World History',
+    section: '',
+    teacher: 'Mrs. Sofia Patel',
+    initial: '5',
+    avatarBg: '#bf7a4b',
+    bannerBg: 'from-[#e5c9b0] to-[#d4ae8c]',
+    darkText: true,
+    motif: 'monument',
+    dueLabel: 'Due Friday',
+    assignment: '11:59 PM – Friday: Final Exam Review',
+  },
+  {
+    id: 'pe-1',
+    name: '6th Period PE 1',
+    section: '6A, 6B',
+    teacher: 'Coach Marcus Grant',
+    initial: '6',
+    avatarBg: '#5d4037',
+    bannerBg: 'from-[#0277bd] to-[#01579b]',
+    motif: 'ruler',
+  },
+  {
+    id: 'ap-csp',
+    name: 'AP Computer Science Principles',
+    section: 'Period 7',
+    teacher: 'Ms. Tessa Nguyen',
+    initial: 'A',
+    avatarBg: '#00838f',
+    bannerBg: 'from-[#0097a7] to-[#006978]',
+    motif: 'laptop',
+    dueLabel: 'Due Tuesday',
+    assignment: 'Lesson 5: Conditionals Explore',
+  },
+  {
+    id: 'preap-bio',
+    name: 'PreAP Bio 8th',
+    section: '8',
+    teacher: 'Dr. Priya Nair',
+    initial: 'P',
+    avatarBg: '#7b1fa2',
+    bannerBg: 'from-[#00796b] to-[#004d40]',
+    motif: 'leaf',
+  },
+  {
+    id: 'art-media-club',
+    name: 'Art & Media Club',
+    section: 'Room 204',
+    teacher: 'Mr. Leo Torres',
+    initial: 'A',
+    avatarBg: '#d32f2f',
+    bannerBg: 'from-[#c62828] to-[#961717]',
+    motif: 'easel',
   },
 ];
 
@@ -4467,34 +4560,34 @@ function SecurityShieldModal({
                 )}
               </div>
 
-              {/* Private Chat & Media Blur Mode */}
+              {/* Cursor-Off Blur System + Private DM Blur */}
               <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-2.5">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="font-bold text-white flex items-center gap-1.5">
                       <EyeOff size={13} className="text-purple-400" />
-                      <span>Private Chat &amp; Media Blur</span>
+                      <span>Cursor-Off Blur System</span>
                     </p>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">Active by default. Turning it off unblurs feeds &amp; calls, while DM Blur always stays ON for screenshot safety.</p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">Active by default: blurs the page whenever your cursor leaves the site. Turning it off disables cursor-off blur while DM Blur stays ON.</p>
                   </div>
                   <button
                     type="button"
-                    onClick={onTogglePrivacyBlurLocked}
+                    onClick={() => onTogglePrivacyBlurAuto(!privacyBlurAutoOnLeave)}
                     className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
-                      privacyBlurLocked
+                      privacyBlurAutoOnLeave
                         ? 'bg-purple-600 text-white'
                         : 'bg-white/10 hover:bg-white/15 text-zinc-200'
                     }`}
                   >
-                    {privacyBlurLocked ? 'On (Alt+B)' : 'Off · DM Safe'}
+                    {privacyBlurAutoOnLeave ? 'On (Default)' : 'Off · DM Safe'}
                   </button>
                 </div>
-                <label className="flex items-center justify-between gap-3 pt-1 border-t border-white/10 cursor-pointer">
-                  <span className="text-[11px] text-zinc-300 font-medium">Auto-blur whenever cursor leaves browser window</span>
+                <label className="flex items-center justify-between gap-3 pt-2 border-t border-white/10 cursor-pointer">
+                  <span className="text-[11px] text-zinc-300 font-medium">Instant Media Lock (Alt + B) — lock-blur media even while cursor is on site</span>
                   <input
                     type="checkbox"
-                    checked={privacyBlurAutoOnLeave}
-                    onChange={(e) => onTogglePrivacyBlurAuto(e.target.checked)}
+                    checked={privacyBlurLocked}
+                    onChange={() => onTogglePrivacyBlurLocked()}
                     className="w-4 h-4 accent-purple-500 cursor-pointer shrink-0"
                   />
                 </label>
@@ -4560,6 +4653,100 @@ function SecurityShieldModal({
   );
 }
 
+function ClassroomBannerArtwork({ motif }: { motif: ClassroomCourse['motif'] }) {
+  switch (motif) {
+    case 'tickets':
+      return (
+        <svg className="absolute right-0 top-0 h-full w-44 pointer-events-none opacity-85" viewBox="0 0 180 100" fill="none">
+          <rect x="65" y="14" width="38" height="62" rx="6" transform="rotate(-14 65 14)" fill="#f9ab00" opacity="0.85" />
+          <rect x="108" y="8" width="44" height="68" rx="6" transform="rotate(10 108 8)" fill="#ea4335" opacity="0.82" />
+          <circle cx="52" cy="24" r="10" fill="#ffffff" opacity="0.45" />
+          <circle cx="150" cy="76" r="16" fill="#4285f4" opacity="0.35" />
+          <path d="M22 80 L48 56 L74 80 Z" fill="#ffffff" opacity="0.35" />
+        </svg>
+      );
+    case 'magnet':
+      return (
+        <svg className="absolute right-0 top-0 h-full w-44 pointer-events-none opacity-85" viewBox="0 0 180 100" fill="none">
+          <path d="M112 16 A24 24 0 1 1 82 52" stroke="#ffffff" strokeWidth="14" strokeLinecap="round" opacity="0.25" />
+          <path d="M126 12 A22 22 0 1 1 94 48" stroke="#fbbc04" strokeWidth="10" strokeLinecap="round" opacity="0.85" />
+          <rect x="52" y="20" width="24" height="10" rx="5" transform="rotate(-25 52 20)" fill="#ffffff" opacity="0.65" />
+          <rect x="136" y="54" width="26" height="10" rx="5" transform="rotate(20 136 54)" fill="#ffffff" opacity="0.55" />
+        </svg>
+      );
+    case 'notebook':
+      return (
+        <svg className="absolute right-0 top-0 h-full w-44 pointer-events-none opacity-90" viewBox="0 0 180 100" fill="none">
+          <rect x="92" y="6" width="54" height="76" rx="6" transform="rotate(16 92 6)" fill="#f3e5f5" opacity="0.9" />
+          <line x1="102" y1="24" x2="136" y2="34" stroke="#9c27b0" strokeWidth="2" opacity="0.5" />
+          <line x1="98" y1="36" x2="132" y2="46" stroke="#9c27b0" strokeWidth="2" opacity="0.5" />
+          <line x1="94" y1="48" x2="128" y2="58" stroke="#9c27b0" strokeWidth="2" opacity="0.5" />
+          <rect x="54" y="38" width="12" height="50" rx="4" transform="rotate(-35 54 38)" fill="#ffca28" opacity="0.85" />
+        </svg>
+      );
+    case 'campus':
+      return (
+        <svg className="absolute right-0 top-0 h-full w-48 pointer-events-none opacity-45" viewBox="0 0 200 100" fill="none">
+          <rect x="24" y="42" width="152" height="58" rx="4" fill="#ffffff" />
+          <rect x="40" y="22" width="120" height="30" rx="14" fill="#e8f0fe" />
+          <rect x="52" y="54" width="14" height="28" fill="#9bb3ce" />
+          <rect x="78" y="54" width="14" height="28" fill="#9bb3ce" />
+          <rect x="104" y="54" width="14" height="28" fill="#9bb3ce" />
+          <rect x="130" y="54" width="14" height="28" fill="#9bb3ce" />
+        </svg>
+      );
+    case 'book':
+      return (
+        <svg className="absolute right-0 top-0 h-full w-44 pointer-events-none opacity-90" viewBox="0 0 180 100" fill="none">
+          <rect x="96" y="10" width="56" height="68" rx="6" transform="rotate(-12 96 10)" fill="#ff7043" />
+          <rect x="104" y="14" width="44" height="58" rx="4" transform="rotate(-12 104 14)" fill="#ffab91" opacity="0.65" />
+          <rect x="66" y="42" width="10" height="46" rx="3" transform="rotate(35 66 42)" fill="#42a5f5" />
+        </svg>
+      );
+    case 'monument':
+      return (
+        <svg className="absolute right-0 top-0 h-full w-48 pointer-events-none opacity-55" viewBox="0 0 200 100" fill="none">
+          <path d="M56 96 L56 54 Q72 28 88 54 L88 96 Z" fill="#c66942" />
+          <path d="M92 96 L92 40 Q112 10 132 40 L132 96 Z" fill="#d97b50" />
+          <path d="M136 96 L136 58 Q150 36 164 58 L164 96 Z" fill="#b85b35" />
+          <circle cx="112" cy="18" r="7" fill="#f9ab00" />
+        </svg>
+      );
+    case 'ruler':
+      return (
+        <svg className="absolute right-0 top-0 h-full w-44 pointer-events-none opacity-85" viewBox="0 0 180 100" fill="none">
+          <rect x="74" y="16" width="14" height="58" rx="3" transform="rotate(-38 74 16)" fill="#90caf9" />
+          <rect x="114" y="10" width="22" height="72" rx="4" transform="rotate(24 114 10)" fill="#4fc3f7" />
+          <circle cx="152" cy="26" r="10" fill="#ffffff" opacity="0.25" />
+        </svg>
+      );
+    case 'laptop':
+      return (
+        <svg className="absolute right-0 top-0 h-full w-44 pointer-events-none opacity-90" viewBox="0 0 180 100" fill="none">
+          <rect x="84" y="14" width="66" height="44" rx="5" transform="rotate(-8 84 14)" fill="#e0f7fa" opacity="0.9" />
+          <rect x="92" y="21" width="50" height="30" rx="2" transform="rotate(-8 92 21)" fill="#006064" opacity="0.7" />
+          <rect x="76" y="62" width="76" height="8" rx="3" transform="rotate(-8 76 62)" fill="#80deea" />
+        </svg>
+      );
+    case 'leaf':
+      return (
+        <svg className="absolute right-0 top-0 h-full w-44 pointer-events-none opacity-85" viewBox="0 0 180 100" fill="none">
+          <path d="M110 86 Q116 32 162 18 Q154 64 110 86 Z" fill="#80cbc4" opacity="0.7" />
+          <path d="M84 82 Q76 42 114 26 Q118 62 84 82 Z" fill="#a5d6a7" opacity="0.65" />
+        </svg>
+      );
+    case 'easel':
+    default:
+      return (
+        <svg className="absolute right-0 top-0 h-full w-44 pointer-events-none opacity-80" viewBox="0 0 180 100" fill="none">
+          <circle cx="122" cy="40" r="24" fill="#ffcdd2" opacity="0.4" />
+          <rect x="132" y="18" width="28" height="44" rx="6" transform="rotate(14 132 18)" fill="#ffab91" opacity="0.7" />
+          <circle cx="84" cy="28" r="10" fill="#ffffff" opacity="0.3" />
+        </svg>
+      );
+  }
+}
+
 function BossKeyClassroomCover({
   isOpen,
   panicKeyMode,
@@ -4571,62 +4758,74 @@ function BossKeyClassroomCover({
   teacherLeakReason?: string | null;
   onDismiss: () => void;
 }) {
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [enrolledExpanded, setEnrolledExpanded] = useState(true);
+  const [activeNav, setActiveNav] = useState<'home' | 'calendar' | 'todo' | 'archived' | string>('home');
+
   if (!isOpen) return null;
 
   const shortcutText =
     panicKeyMode === 'both' ? '` or Tab' : panicKeyMode === 'backquote' ? '`' : 'Tab';
 
+  const selectedCourse = CLASSROOM_MOCK_COURSES.find((c) => c.id === activeNav);
+
   return (
     <div
-      className="fixed inset-0 z-[99999] bg-white text-[#3c4043] overflow-y-auto select-none flex flex-col font-sans"
+      className="fixed inset-0 z-[99999] bg-white text-[#3c4043] overflow-hidden select-none flex flex-col font-sans"
       role="dialog"
       aria-label="Home - Classroom"
     >
-      {/* Clean Classroom Top Bar */}
-      <header className="h-16 px-4 sm:px-6 border-b border-[#e0e0e0] bg-white flex items-center justify-between shrink-0 sticky top-0 z-10">
-        <div className="flex items-center gap-4">
+      {/* Modern Google Classroom Top Bar */}
+      <header className="h-16 px-3 sm:px-5 border-b border-[#e0e0e0] bg-white flex items-center justify-between shrink-0 z-20">
+        <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={onDismiss}
-            className="p-2 rounded-full hover:bg-[#f1f3f4] text-[#5f6368] cursor-pointer"
-            title={`Press ${shortcutText} or click to return`}
+            onClick={() => setSidebarOpen((prev) => !prev)}
+            className="w-11 h-11 rounded-full hover:bg-[#f1f3f4] text-[#5f6368] flex items-center justify-center transition-colors cursor-pointer"
+            aria-label="Main menu"
+            title="Toggle sidebar"
           >
             <Menu size={22} />
           </button>
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-6 rounded bg-[#0f9d58] border-2 border-[#f4b400] flex items-center justify-center text-white text-xs font-bold">
-              C
-            </div>
-            <span className="text-[20px] font-normal text-[#5f6368] tracking-tight">
+          <button
+            type="button"
+            onClick={() => setActiveNav('home')}
+            className="flex items-center gap-2.5 cursor-pointer group"
+          >
+            <svg width="28" height="24" viewBox="0 0 28 24" fill="none" aria-hidden="true">
+              <rect x="1" y="1" width="26" height="22" rx="3" fill="#0f9d58" stroke="#fbbc04" strokeWidth="2" />
+              <circle cx="14" cy="9.5" r="2.2" fill="#ffffff" />
+              <path d="M9.5 16.5C9.5 14 11.5 12.8 14 12.8C16.5 12.8 18.5 14 18.5 16.5" fill="#ffffff" />
+              <rect x="17" y="18.2" width="5.5" height="1.8" rx="0.9" fill="#ffffff" />
+            </svg>
+            <span className="text-[21px] font-normal text-[#5f6368] group-hover:text-[#1e8e3e] transition-colors tracking-tight">
               Classroom
             </span>
-          </div>
+          </button>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1 sm:gap-2">
           <a
             href="https://classroom.google.com"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#dadce0] hover:bg-[#f1f3f4] text-[#5f6368] text-xs font-medium transition-colors"
+            className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full hover:bg-[#f1f3f4] text-[#5f6368] text-xs font-medium transition-colors"
             title="Open real Google Classroom in a new tab"
           >
-            <span className="hidden sm:inline">Open Google Classroom</span>
-            <span className="sm:hidden">Classroom</span>
             <ExternalLink size={13} />
           </a>
           <button
             type="button"
-            onClick={onDismiss}
-            className="p-2 rounded-full hover:bg-[#f1f3f4] text-[#5f6368] cursor-pointer"
+            onClick={() => setActiveNav('home')}
+            className="w-10 h-10 rounded-full hover:bg-[#f1f3f4] text-[#5f6368] flex items-center justify-center cursor-pointer"
             title="Create or join a class"
           >
             <Plus size={20} />
           </button>
           <button
             type="button"
-            onClick={onDismiss}
-            className="p-2 rounded-full hover:bg-[#f1f3f4] text-[#5f6368] cursor-pointer"
+            onClick={() => setActiveNav('home')}
+            className="w-10 h-10 rounded-full hover:bg-[#f1f3f4] text-[#5f6368] flex items-center justify-center cursor-pointer"
             title="Google apps"
           >
             <LayoutGrid size={19} />
@@ -4634,56 +4833,386 @@ function BossKeyClassroomCover({
           <button
             type="button"
             onClick={onDismiss}
-            className="w-8 h-8 rounded-full bg-[#1967d2] text-white text-xs font-semibold flex items-center justify-center cursor-pointer"
-            title={`Return (${shortcutText})`}
+            className="w-8 h-8 ml-1 rounded-full bg-[#1967d2] text-white text-xs font-semibold flex items-center justify-center cursor-pointer hover:ring-4 hover:ring-[#e8f0fe] transition-all"
+            title={`Account · Click or press ${shortcutText} to return`}
           >
             S
           </button>
         </div>
       </header>
 
-      {/* Main Classroom Grid */}
-      <main className="flex-1 p-6 sm:p-8 max-w-[1280px] w-full mx-auto">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-          {CLASSROOM_MOCK_COURSES.map((course) => (
-            <div
-              key={course.name}
-              className="rounded-lg border border-[#dadce0] bg-white overflow-hidden hover:shadow-md transition-shadow flex flex-col h-[270px]"
-            >
-              <div className={`h-24 p-4 bg-gradient-to-br ${course.color} text-white flex flex-col justify-between`}>
-                <div className="min-w-0">
-                  <p className="text-lg font-medium truncate leading-snug">{course.name}</p>
-                  <p className="text-xs opacity-90 truncate">{course.section}</p>
+      {/* Main Two-Column Workspace */}
+      <div className="flex-1 min-h-0 flex overflow-hidden bg-white">
+        {/* Left Navigation Drawer */}
+        {sidebarOpen && (
+          <aside className="hidden md:flex flex-col w-[264px] shrink-0 bg-white border-r border-[#e0e0e0] py-2.5 overflow-y-auto">
+            <nav className="space-y-0.5 pr-3">
+              <button
+                type="button"
+                onClick={() => setActiveNav('home')}
+                className={`w-full flex items-center gap-4 pl-6 pr-4 py-2.5 rounded-r-full text-[14px] font-medium transition-colors cursor-pointer ${
+                  activeNav === 'home'
+                    ? 'bg-[#c2e7ff] text-[#001d35]'
+                    : 'text-[#3c4043] hover:bg-[#f1f3f4]'
+                }`}
+              >
+                <Home size={19} className={activeNav === 'home' ? 'text-[#001d35]' : 'text-[#5f6368]'} />
+                <span>Home</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveNav('calendar')}
+                className={`w-full flex items-center gap-4 pl-6 pr-4 py-2.5 rounded-r-full text-[14px] font-medium transition-colors cursor-pointer ${
+                  activeNav === 'calendar'
+                    ? 'bg-[#e8eaed] text-[#202124]'
+                    : 'text-[#3c4043] hover:bg-[#f1f3f4]'
+                }`}
+              >
+                <Calendar size={19} className="text-[#5f6368]" />
+                <span>Calendar</span>
+              </button>
+            </nav>
+
+            <div className="my-2.5 border-t border-[#e0e0e0]" />
+
+            {/* Enrolled Section */}
+            <div className="pr-3">
+              <button
+                type="button"
+                onClick={() => setEnrolledExpanded((prev) => !prev)}
+                className="w-full flex items-center justify-between pl-6 pr-4 py-2.5 rounded-r-full text-[14px] font-medium text-[#3c4043] hover:bg-[#f1f3f4] transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-4">
+                  <GraduationCap size={19} className="text-[#5f6368]" />
+                  <span>Enrolled</span>
+                </span>
+                {enrolledExpanded ? (
+                  <ChevronUp size={16} className="text-[#5f6368]" />
+                ) : (
+                  <ChevronDown size={16} className="text-[#5f6368]" />
+                )}
+              </button>
+
+              {enrolledExpanded && (
+                <div className="mt-0.5 space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveNav('todo')}
+                    className={`w-full flex items-center gap-4 pl-6 pr-4 py-2 rounded-r-full text-[14px] font-medium transition-colors cursor-pointer ${
+                      activeNav === 'todo'
+                        ? 'bg-[#c2e7ff] text-[#001d35]'
+                        : 'text-[#3c4043] hover:bg-[#f1f3f4]'
+                    }`}
+                  >
+                    <ClipboardCheck size={18} className="text-[#5f6368] shrink-0" />
+                    <span>To-do</span>
+                  </button>
+
+                  {CLASSROOM_MOCK_COURSES.map((course) => {
+                    const active = activeNav === course.id;
+                    return (
+                      <button
+                        key={course.id}
+                        type="button"
+                        onClick={() => setActiveNav(course.id)}
+                        className={`w-full flex items-center gap-3.5 pl-5 pr-4 py-2 rounded-r-full text-left transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#c2e7ff] text-[#001d35]'
+                            : 'text-[#3c4043] hover:bg-[#f1f3f4]'
+                        }`}
+                      >
+                        <span
+                          className="w-7 h-7 rounded-full text-white text-[13px] font-medium flex items-center justify-center shrink-0"
+                          style={{ backgroundColor: course.avatarBg }}
+                        >
+                          {course.initial}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13px] font-medium truncate leading-tight">
+                            {course.name}
+                          </span>
+                          {course.section && (
+                            <span className="block text-[11px] text-[#5f6368] truncate leading-tight mt-0.5">
+                              {course.section}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-                <p className="text-xs opacity-90 truncate">{course.teacher}</p>
+              )}
+            </div>
+
+            <div className="my-2.5 border-t border-[#e0e0e0]" />
+
+            <div className="space-y-0.5 pr-3">
+              <button
+                type="button"
+                onClick={() => setActiveNav('archived')}
+                className={`w-full flex items-center gap-4 pl-6 pr-4 py-2.5 rounded-r-full text-[14px] font-medium transition-colors cursor-pointer ${
+                  activeNav === 'archived'
+                    ? 'bg-[#e8eaed] text-[#202124]'
+                    : 'text-[#3c4043] hover:bg-[#f1f3f4]'
+                }`}
+              >
+                <Archive size={18} className="text-[#5f6368]" />
+                <span>Archived classes</span>
+              </button>
+              <button
+                type="button"
+                onClick={onDismiss}
+                className="w-full flex items-center gap-4 pl-6 pr-4 py-2.5 rounded-r-full text-[14px] font-medium text-[#3c4043] hover:bg-[#f1f3f4] transition-colors cursor-pointer"
+                title="Settings"
+              >
+                <Settings size={18} className="text-[#5f6368]" />
+                <span>Settings</span>
+              </button>
+            </div>
+          </aside>
+        )}
+
+        {/* Main Classroom Viewport */}
+        <main className="flex-1 overflow-y-auto px-5 sm:px-8 py-5 pb-24 relative bg-white">
+          {selectedCourse ? (
+            <div className="max-w-4xl mx-auto space-y-5">
+              <button
+                type="button"
+                onClick={() => setActiveNav('home')}
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-[#1a73e8] hover:underline cursor-pointer"
+              >
+                <ArrowLeft size={15} />
+                <span>Back to Classes</span>
+              </button>
+              <div className={`relative h-48 rounded-xl bg-gradient-to-br ${selectedCourse.bannerBg} p-6 flex flex-col justify-end overflow-hidden ${selectedCourse.darkText ? 'text-[#202124]' : 'text-white'}`}>
+                <ClassroomBannerArtwork motif={selectedCourse.motif} />
+                <h2 className="text-2xl sm:text-3xl font-normal relative z-10">{selectedCourse.name}</h2>
+                <p className="text-sm opacity-90 relative z-10 mt-1">
+                  {selectedCourse.section ? `${selectedCourse.section} · ` : ''}{selectedCourse.teacher}
+                </p>
               </div>
-              <div className="flex-1 p-4 flex flex-col justify-between text-xs text-[#5f6368]">
-                <div>
-                  <p className="font-medium text-[#3c4043] mb-1">Upcoming</p>
-                  <p className="leading-relaxed">{course.assignment}</p>
-                </div>
-                <div className="pt-3 border-t border-[#f1f3f4] flex items-center justify-between text-[11px] text-[#80868b]">
-                  <span>Stream · Classwork</span>
-                  <span>View all</span>
-                </div>
+              <div className="rounded-xl border border-[#dadce0] p-5 bg-white space-y-3">
+                <h3 className="text-sm font-medium text-[#202124]">Upcoming</h3>
+                {selectedCourse.assignment ? (
+                  <div className="p-3 rounded-lg bg-[#f8f9fa] border border-[#e0e0e0]">
+                    <p className="text-xs font-medium text-[#5f6368]">{selectedCourse.dueLabel}</p>
+                    <p className="text-sm font-medium text-[#202124] mt-0.5">{selectedCourse.assignment}</p>
+                  </div>
+                ) : (
+                  <p className="text-sm text-[#5f6368]">Woohoo, no work due soon!</p>
+                )}
               </div>
             </div>
-          ))}
-        </div>
-      </main>
+          ) : activeNav === 'calendar' ? (
+            <div className="max-w-4xl mx-auto space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[22px] font-normal text-[#202124]">Calendar · This Week</h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveNav('home')}
+                  className="text-sm font-medium text-[#1a73e8] hover:underline cursor-pointer"
+                >
+                  Classes
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {CLASSROOM_MOCK_COURSES.filter((c) => c.assignment).map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setActiveNav(c.id)}
+                    className="text-left rounded-lg border border-[#dadce0] p-4 hover:shadow-sm transition-shadow cursor-pointer"
+                  >
+                    <p className="text-xs font-medium text-[#1a73e8]">{c.dueLabel}</p>
+                    <p className="text-sm font-medium text-[#202124] mt-1">{c.assignment}</p>
+                    <p className="text-xs text-[#5f6368] mt-1">{c.name}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : activeNav === 'todo' ? (
+            <div className="max-w-3xl mx-auto space-y-4">
+              <div className="flex items-center justify-between border-b border-[#e0e0e0] pb-3">
+                <h2 className="text-[22px] font-normal text-[#202124]">To-do · Assigned</h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveNav('home')}
+                  className="text-sm font-medium text-[#1a73e8] hover:underline cursor-pointer"
+                >
+                  All classes
+                </button>
+              </div>
+              <div className="space-y-2.5">
+                {CLASSROOM_MOCK_COURSES.filter((c) => c.assignment).map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setActiveNav(c.id)}
+                    className="w-full text-left flex items-center justify-between p-4 rounded-lg border border-[#dadce0] hover:bg-[#f8f9fa] transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className="w-8 h-8 rounded-full text-white text-xs font-medium flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: c.avatarBg }}
+                      >
+                        {c.initial}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-[#202124] truncate">{c.assignment}</p>
+                        <p className="text-xs text-[#5f6368] truncate">{c.name}</p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-medium text-[#5f6368] shrink-0 ml-4">{c.dueLabel}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : activeNav === 'archived' ? (
+            <div className="max-w-3xl mx-auto py-16 text-center space-y-2">
+              <p className="text-base font-medium text-[#3c4043]">No archived classes</p>
+              <p className="text-sm text-[#5f6368]">Your active classes are shown on the Home page.</p>
+              <button
+                type="button"
+                onClick={() => setActiveNav('home')}
+                className="mt-3 px-4 py-2 rounded-md bg-[#1a73e8] text-white text-sm font-medium cursor-pointer"
+              >
+                Go to Home
+              </button>
+            </div>
+          ) : (
+            <div className="max-w-[1360px] mx-auto">
+              {/* Subheader Row: "Classes" + "+ Add class" */}
+              <div className="flex items-center justify-between mb-5">
+                <h1 className="text-[22px] font-normal text-[#3c4043] tracking-tight">Classes</h1>
+                <button
+                  type="button"
+                  onClick={() => setActiveNav('todo')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[13px] font-medium text-[#1a73e8] hover:bg-[#e8f0fe] transition-colors cursor-pointer"
+                >
+                  <Plus size={16} />
+                  <span>Add class</span>
+                </button>
+              </div>
 
-      {/* Clear Return & Re-enable Sound Action Bar */}
-      <div className="sticky bottom-4 px-4 pb-2 flex justify-center pointer-events-none">
-        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 px-4 py-2.5 rounded-2xl bg-white/95 backdrop-blur-md border border-[#dadce0] shadow-lg">
-          <span className="text-xs text-[#5f6368]">
-            {teacherLeakReason ? 'Shield active · Sound muted · Session paused safely' : `Sound muted · Shortcut: ${shortcutText}`}
+              {/* Modern Classroom 4-Column Card Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                {CLASSROOM_MOCK_COURSES.map((course) => (
+                  <div
+                    key={course.id}
+                    className="rounded-lg border border-[#dadce0] bg-white overflow-hidden hover:shadow-[0_1px_3px_0_rgba(60,64,67,0.3),0_4px_8px_3px_rgba(60,64,67,0.15)] transition-shadow flex flex-col h-[296px]"
+                  >
+                    {/* Top Illustrated Banner Header + Overlapping Circular Avatar */}
+                    <div
+                      onClick={() => setActiveNav(course.id)}
+                      className={`relative h-[100px] px-4 pt-3.5 pb-3 bg-gradient-to-br ${course.bannerBg} flex flex-col justify-between cursor-pointer ${
+                        course.darkText ? 'text-[#202124]' : 'text-white'
+                      }`}
+                    >
+                      <ClassroomBannerArtwork motif={course.motif} />
+
+                      <div className="relative z-10 min-w-0 pr-2">
+                        <p className="text-[20px] font-normal truncate leading-tight hover:underline">
+                          {course.name}
+                        </p>
+                        {course.section && (
+                          <p className="text-[13px] opacity-90 truncate mt-0.5 leading-tight">
+                            {course.section}
+                          </p>
+                        )}
+                      </div>
+
+                      <p className="relative z-10 text-[12px] opacity-90 truncate pr-20">
+                        {course.teacher}
+                      </p>
+
+                      {/* Overlapping Initial Circle Avatar */}
+                      <div
+                        className="absolute right-4 -bottom-[36px] w-[72px] h-[72px] rounded-full text-white text-[32px] font-normal flex items-center justify-center shadow-sm z-20"
+                        style={{ backgroundColor: course.avatarBg }}
+                      >
+                        {course.initial}
+                      </div>
+                    </div>
+
+                    {/* Card Middle Body */}
+                    <div
+                      onClick={() => setActiveNav(course.id)}
+                      className="flex-1 px-4 pt-4 pb-3 pr-20 flex flex-col justify-start text-left cursor-pointer"
+                    >
+                      {course.assignment && (
+                        <div className="mt-1">
+                          <p className="text-[12px] font-medium text-[#5f6368]">
+                            {course.dueLabel}
+                          </p>
+                          <p className="text-[13px] text-[#3c4043] hover:underline line-clamp-2 mt-0.5 leading-snug">
+                            {course.assignment}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Card Footer with 3 Classic Classroom Action Icons */}
+                    <div className="h-[52px] px-2.5 border-t border-[#e0e0e0] flex items-center justify-end gap-0.5 text-[#5f6368] shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setActiveNav('todo')}
+                        className="w-9 h-9 rounded-full hover:bg-[#f1f3f4] flex items-center justify-center transition-colors cursor-pointer"
+                        title={`Open your work for ${course.name}`}
+                      >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <rect x="4" y="4" width="16" height="16" rx="2" />
+                          <circle cx="12" cy="10" r="2.2" />
+                          <path d="M8.5 16.5c0-1.8 1.6-2.8 3.5-2.8s3.5 1 3.5 2.8" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveNav(course.id)}
+                        className="w-9 h-9 rounded-full hover:bg-[#f1f3f4] flex items-center justify-center transition-colors cursor-pointer"
+                        title={`Open folder for ${course.name}`}
+                      >
+                        <Folder size={18} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveNav(course.id)}
+                        className="w-9 h-9 rounded-full hover:bg-[#f1f3f4] flex items-center justify-center transition-colors cursor-pointer"
+                        title="More options"
+                      >
+                        <MoreVertical size={18} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Bottom-Right Classic Classroom Help Icon */}
+      <button
+        type="button"
+        onClick={onDismiss}
+        className="fixed bottom-4 right-5 z-30 w-9 h-9 rounded-full bg-white hover:bg-[#f1f3f4] text-[#5f6368] flex items-center justify-center cursor-pointer"
+        title={`Help & Feedback (Press ${shortcutText} to return)`}
+      >
+        <HelpCircle size={20} />
+      </button>
+
+      {/* Subtle Floating Return & Re-enable Sound Action Bar */}
+      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 px-4 flex justify-center pointer-events-none">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 px-4 py-2 rounded-full bg-white/95 backdrop-blur-md border border-[#dadce0] shadow-lg">
+          <span className="text-xs text-[#5f6368] whitespace-nowrap">
+            {teacherLeakReason ? 'Shield active · Sound muted' : `Sound muted · ${shortcutText}`}
           </span>
           <button
             type="button"
             onClick={onDismiss}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1967d2] hover:bg-[#1557b0] text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#1a73e8] hover:bg-[#1557b0] text-white text-xs font-medium shadow-sm transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Volume2 size={15} />
+            <Volume2 size={14} />
             <span>Return to GalaxyTok &amp; Re-enable Sound</span>
           </button>
         </div>
@@ -4863,36 +5392,32 @@ function PrivacyBlurAnimatedPreview() {
   return (
     <div className="relative h-44 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 p-3 flex flex-col justify-between select-none">
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-bold text-zinc-400">Private DM Shield</span>
-        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-cyan-300 border border-zinc-700">Alt + B</span>
-      </div>
-
-      <div className="space-y-2 my-auto">
-        <motion.div
-          animate={{ filter: ['blur(0px)', 'blur(5px)', 'blur(0px)', 'blur(5px)', 'blur(0px)'] }}
-          transition={{ duration: 5, repeat: Infinity, times: [0, 0.25, 0.5, 0.8, 1] }}
-          className="w-4/5 rounded-xl bg-purple-600/30 border border-purple-500/30 px-2.5 py-1.5 text-[10px] text-white font-medium"
-        >
-          Hey check this link out 👀
-        </motion.div>
-        <motion.div
-          animate={{ filter: ['blur(0px)', 'blur(5px)', 'blur(5px)', 'blur(5px)', 'blur(0px)'] }}
-          transition={{ duration: 5, repeat: Infinity, times: [0, 0.25, 0.5, 0.8, 1] }}
-          className="ml-auto w-3/4 rounded-xl bg-zinc-800 border border-zinc-700 px-2.5 py-1.5 text-[10px] text-zinc-200 font-medium"
-        >
-          Private media + replies hidden
-        </motion.div>
+        <span className="text-[10px] font-bold text-zinc-400">Cursor-Off + DM Shield</span>
+        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-cyan-300 border border-zinc-700">Auto Blur</span>
       </div>
 
       <motion.div
+        animate={{ filter: ['blur(0px)', 'blur(0px)', 'blur(6px)', 'blur(6px)', 'blur(0px)'] }}
+        transition={{ duration: 5, repeat: Infinity, times: [0, 0.3, 0.45, 0.78, 0.92] }}
+        className="space-y-2 my-auto"
+      >
+        <div className="w-4/5 rounded-xl bg-purple-600/30 border border-purple-500/30 px-2.5 py-1.5 text-[10px] text-white font-medium">
+          Feed &amp; Page clear while cursor is inside
+        </div>
+        <div className="ml-auto w-3/4 rounded-xl bg-zinc-800 border border-zinc-700 px-2.5 py-1.5 text-[10px] text-zinc-200 font-medium">
+          Cursor leaves site → whole page blurs
+        </div>
+      </motion.div>
+
+      <motion.div
         animate={{
-          x: [120, 120, 42, 42, 120],
-          y: [0, 0, -48, -48, 0],
+          x: [40, 40, 175, 175, 40],
+          y: [-8, -8, 12, 12, -8],
         }}
-        transition={{ duration: 5, repeat: Infinity, times: [0, 0.2, 0.45, 0.72, 1] }}
+        transition={{ duration: 5, repeat: Infinity, times: [0, 0.25, 0.42, 0.75, 0.92] }}
         className="self-start text-[9px] font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full"
       >
-        Hover reveals 1 message
+        Cursor off site → Blurred
       </motion.div>
     </div>
   );
@@ -4979,7 +5504,7 @@ function Windows11AnimatedPreview() {
 }
 
 export function TeacherBypassToolsPage() {
-  const { privacyBlurLocked, togglePrivacyBlurLocked, panicKeyMode } = useAppStore();
+  const { privacyBlurAutoOnLeave, setPrivacyBlurAutoOnLeave, panicKeyMode } = useAppStore();
 
   const triggerEvent = (eventName: string) => {
     window.dispatchEvent(new CustomEvent(eventName));
@@ -5158,7 +5683,7 @@ export function TeacherBypassToolsPage() {
             </div>
           </div>
 
-          {/* 4. Private Chat & Media Blur */}
+          {/* 4. Cursor-Off Blur & Private DM Blur */}
           <div className="rounded-3xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col gap-3.5 shadow-sm">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
@@ -5166,12 +5691,12 @@ export function TeacherBypassToolsPage() {
                   <EyeOff size={18} />
                 </div>
                 <div>
-                  <h2 className="text-base font-black text-zinc-900 dark:text-white">Private Chat &amp; Media Blur</h2>
-                  <p className="text-[11px] font-mono text-zinc-500">Default: Active · Shortcut: Alt + B</p>
+                  <h2 className="text-base font-black text-zinc-900 dark:text-white">Cursor-Off &amp; Private DM Blur</h2>
+                  <p className="text-[11px] font-mono text-zinc-500">Default: Active · Manual Lock: Alt + B</p>
                 </div>
               </div>
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${privacyBlurLocked ? 'bg-purple-600 text-white' : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}`}>
-                {privacyBlurLocked ? 'On (Default)' : 'Off · DM Safe'}
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${privacyBlurAutoOnLeave ? 'bg-purple-600 text-white' : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}`}>
+                {privacyBlurAutoOnLeave ? 'On (Default)' : 'Off · DM Safe'}
               </span>
             </div>
 
@@ -5179,16 +5704,16 @@ export function TeacherBypassToolsPage() {
             <PrivacyBlurAnimatedPreview />
 
             <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
-              Active by default to blur media, call previews, and Direct Messages until hovered. Turning general blur off unblurs feeds &amp; calls, while <strong>DM Blur stays ON</strong> so others stay protected from screenshots.
+              Active by default: stays crystal clear while you browse, and automatically blurs the page whenever your cursor leaves the site. Turning it off stops cursor-off page blur while <strong>DM Blur always stays ON</strong> so others stay safe from screenshots.
             </p>
 
             <div className="mt-auto flex flex-wrap gap-2 pt-1">
               <button
                 type="button"
-                onClick={togglePrivacyBlurLocked}
+                onClick={() => setPrivacyBlurAutoOnLeave(!privacyBlurAutoOnLeave)}
                 className="flex-1 py-2.5 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-black transition-colors cursor-pointer"
               >
-                {privacyBlurLocked ? 'Turn Off General Blur (Keep DM Blur)' : 'Turn On Full Blur (Default · Alt + B)'}
+                {privacyBlurAutoOnLeave ? 'Turn Off Cursor-Off Blur (Keep DM Blur)' : 'Turn On Cursor-Off Blur (Default)'}
               </button>
             </div>
           </div>

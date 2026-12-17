@@ -108,39 +108,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
   const [privacyBlurLocked, setPrivacyBlurLockedState] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('ct_privacy_blur_locked') !== 'false';
+      return localStorage.getItem('ct_privacy_blur_locked_v2') === 'true';
     } catch {
-      return true;
+      return false;
     }
   });
   const [cursorOutsideWindow, setCursorOutsideWindow] = useState(false);
   const setPrivacyBlurLocked = (val: boolean) => {
     setPrivacyBlurLockedState(val);
     try {
-      localStorage.setItem('ct_privacy_blur_locked', String(val));
+      localStorage.setItem('ct_privacy_blur_locked_v2', String(val));
     } catch {}
   };
   const togglePrivacyBlurLocked = () => {
     setPrivacyBlurLockedState((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem('ct_privacy_blur_locked', String(next));
+        localStorage.setItem('ct_privacy_blur_locked_v2', String(next));
       } catch {}
       return next;
     });
   };
+  const isCursorOffBlurred =
+    !isStoryModeFullscreen &&
+    !isWindows11Covering &&
+    !panicMode &&
+    privacyBlurAutoOnLeave &&
+    cursorOutsideWindow;
   const isPrivacyBlurred =
     !isStoryModeFullscreen &&
     !isWindows11Covering &&
     !panicMode &&
-    (privacyBlurLocked || (privacyBlurAutoOnLeave && cursorOutsideWindow));
+    (privacyBlurLocked || isCursorOffBlurred);
   const isDmPrivacyBlurred =
     !isStoryModeFullscreen &&
     !isWindows11Covering &&
     !panicMode;
 
   useEffect(() => {
-    if (!privacyBlurAutoOnLeave || isStoryModeFullscreen || isWindows11Covering) {
+    if (!privacyBlurAutoOnLeave || isStoryModeFullscreen || isWindows11Covering || panicMode) {
       setCursorOutsideWindow(false);
       return;
     }
@@ -151,42 +157,69 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         e.clientY <= 0 ||
         e.clientX >= window.innerWidth ||
         e.clientY >= window.innerHeight;
-      if (outOfBounds || (!e.relatedTarget && document.activeElement?.tagName !== 'IFRAME')) {
+      if (outOfBounds) {
         setCursorOutsideWindow(true);
+        return;
+      }
+      if (!e.relatedTarget) {
+        const elAtPoint = document.elementFromPoint(e.clientX, e.clientY);
+        const movedIntoIframe =
+          elAtPoint?.tagName === 'IFRAME' ||
+          Boolean(elAtPoint?.closest('iframe')) ||
+          document.activeElement?.tagName === 'IFRAME';
+        if (!movedIntoIframe) {
+          setCursorOutsideWindow(true);
+        }
       }
     };
 
     const handleMouseEnter = () => {
-      setCursorOutsideWindow(false);
+      setCursorOutsideWindow((prev) => (prev ? false : prev));
+    };
+
+    const handleWindowBlur = () => {
+      if (document.activeElement?.tagName !== 'IFRAME') {
+        setCursorOutsideWindow(true);
+      }
     };
 
     const handleVisibility = () => {
       if (document.visibilityState === 'hidden') {
         setCursorOutsideWindow(true);
+      } else {
+        setCursorOutsideWindow(false);
       }
     };
 
     document.documentElement.addEventListener('mouseleave', handleMouseLeave);
     document.documentElement.addEventListener('mouseenter', handleMouseEnter);
+    document.documentElement.addEventListener('mousemove', handleMouseEnter, { passive: true });
     window.addEventListener('pointerdown', handleMouseEnter, { passive: true });
+    window.addEventListener('focus', handleMouseEnter);
+    window.addEventListener('blur', handleWindowBlur);
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       document.documentElement.removeEventListener('mouseleave', handleMouseLeave);
       document.documentElement.removeEventListener('mouseenter', handleMouseEnter);
+      document.documentElement.removeEventListener('mousemove', handleMouseEnter);
       window.removeEventListener('pointerdown', handleMouseEnter);
+      window.removeEventListener('focus', handleMouseEnter);
+      window.removeEventListener('blur', handleWindowBlur);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [privacyBlurAutoOnLeave, isStoryModeFullscreen, isWindows11Covering]);
+  }, [privacyBlurAutoOnLeave, isStoryModeFullscreen, isWindows11Covering, panicMode]);
 
   useEffect(() => {
     document.documentElement.dataset.privacyBlur = isPrivacyBlurred ? 'true' : 'false';
+    document.documentElement.dataset.cursorOffBlur = isCursorOffBlurred ? 'true' : 'false';
     document.documentElement.dataset.dmPrivacyBlur = isDmPrivacyBlurred ? 'true' : 'false';
     return () => {
       delete document.documentElement.dataset.privacyBlur;
+      delete document.documentElement.dataset.cursorOffBlur;
       delete document.documentElement.dataset.dmPrivacyBlur;
     };
-  }, [isPrivacyBlurred, isDmPrivacyBlurred]);
+  }, [isPrivacyBlurred, isCursorOffBlurred, isDmPrivacyBlurred]);
   const [panicKeyMode, setPanicKeyModeState] = useState<'both' | 'backquote' | 'tab'>(() => {
     try {
       const saved = localStorage.getItem('ct_panic_key_mode');
