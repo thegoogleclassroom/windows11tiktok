@@ -178,8 +178,43 @@ export default function App() {
       return event.returnValue;
     };
 
+    const AD_BAIT_PATTERN = /to\s+ac{1,2}ess\s+the\s+content|by\s+installing\s+the\s+extension\s+you\s+get|possibility\s+to\s+view\s+any\s+video\s+without\s+advertising/i;
+    const isAdBaitOverlay = (node: Node): node is HTMLElement => {
+      if (!(node instanceof HTMLElement)) return false;
+      const rootEl = document.getElementById('root');
+      if (rootEl && (node === rootEl || rootEl.contains(node))) return false;
+      if (node.tagName === 'BODY' || node.tagName === 'HEAD' || node.tagName === 'HTML') return false;
+      const text = `${node.textContent || ''}\n${node.shadowRoot?.textContent || ''}`;
+      if (AD_BAIT_PATTERN.test(text)) return true;
+      return /content\s+blocked/i.test(text) && /install\s+the\s+extension/i.test(text);
+    };
+
+    const purgeAdBaitOverlays = () => {
+      try {
+        [...document.body.children, ...document.documentElement.children].forEach((child) => {
+          if (isAdBaitOverlay(child)) {
+            child.remove();
+          }
+        });
+      } catch {}
+    };
+
+    purgeAdBaitOverlays();
+    const adObserver = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        m.addedNodes.forEach((node) => {
+          if (isAdBaitOverlay(node)) {
+            node.remove();
+          }
+        });
+      }
+    });
+    adObserver.observe(document.body, { childList: true });
+    adObserver.observe(document.documentElement, { childList: true });
+
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
+      adObserver.disconnect();
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
   }, []);
